@@ -19,7 +19,26 @@ GitLab is the backup.
 It mirrors Git data only: not issues, pull requests, releases, wikis or
 Actions secrets.
 
-## Mirror one repository
+## Quick start
+
+Everything is done from one page, with no files to edit and no terminal.
+
+1. Open **<https://jacks3tr.github.io/GHtoGL/>**
+   ([or look around with sample data first](https://jacks3tr.github.io/GHtoGL/?demo)).
+2. Follow the two boxes on the page to create a GitHub token and a GitLab
+   token, and paste each one in. The page links straight to both token forms.
+3. Press **Set up**.
+4. Choose which repositories to sync, press **Save**, then **Sync now**.
+
+Set up creates a private `mirror-control` repository on your GitHub account,
+stores both tokens in it as encrypted secrets, and adds a workflow that
+mirrors your chosen repositories to GitLab every hour. Nothing syncs until you
+choose it. Come back to the page any time to change what syncs, run a sync, or
+see whether the last one worked.
+
+The rest of this document covers how it works and how to set it up by hand.
+
+## Mirror one repository by hand
 
 1. Create an empty project on GitLab with the same name as the GitHub repository.
 2. On GitLab, create a [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens):
@@ -56,25 +75,7 @@ to it. If you rewrite history on GitHub, either allow force-push on the
 protected branch in GitLab (Settings → Repository → Protected branches) or use
 `manage-gitlab: true`, which removes the protection for you.
 
-## Mirror all your repositories
-
-One workflow in one repository mirrors everything, on a schedule. Nothing has
-to be added to the repositories being mirrored.
-
-1. Pick a repository to hold the workflow and your settings (a private
-   `mirror-control` repository works well).
-2. GitLab legacy token with the `api` scope → secret `GITLAB_TOKEN`
-   (see [GitLab tokens](#gitlab-tokens)).
-3. GitHub token that can read your repositories → secret `GH_MIRROR_TOKEN`.
-   A fine-grained token with read-only **Contents** and **Metadata** on all
-   repositories is enough.
-4. Copy [examples/all-repos.yml](examples/all-repos.yml) to
-   `.github/workflows/mirror-gitlab.yml` and set `gitlab-namespace`.
-5. Open the settings page, choose what syncs and save.
-
-### Settings page
-
-**<https://jacks3tr.github.io/GHtoGL/>** ([try it with sample data](https://jacks3tr.github.io/GHtoGL/?demo))
+## How the settings page works
 
 The page lists your repositories and lets you set each one to:
 
@@ -88,25 +89,55 @@ Under **Personal preferences** you choose whether repositories sync
 automatically by default and whether forks and archived repositories are
 included. A repository's own setting always takes priority. An "Always sync"
 repository can also be sent to a specific GitLab project instead of
-`gitlab-namespace/<name>`.
+`<your namespace>/<name>`.
 
 So "sync everything except a few" is Automatic sync on plus a few "Never
 sync", and "sync only what I pick" is Automatic sync off plus a few "Always
 sync". New repositories are picked up on the next run.
 
-Saving commits the settings as `ghtogl.json` in your control repository, where
-the workflow reads them through `config-file`. The page is a single static
-file ([docs/index.html](docs/index.html)) with no server behind it: it talks
-only to `api.github.com`, using a token you paste in. That token needs
-**Metadata: read** on all repositories and **Contents: read and write** on the
-control repository; it stays in your browser, and is only stored if you tick
-"Remember on this device". You can also open `docs/index.html` straight from a
-clone instead of using the hosted copy.
+Saving commits your choices as `ghtogl.json` in the `mirror-control`
+repository, where the workflow reads them through `config-file`.
 
-### Without the page
+### What the page does with your tokens
 
-`ghtogl.json` is plain JSON ([example](examples/ghtogl.json)) and can be edited
-by hand:
+The page is static files ([docs/](docs/)) with no server behind it. Your
+tokens go only to `api.github.com` and to your GitLab instance.
+
+- The **GitHub token** is a fine-grained personal access token for all
+  repositories with read and write access to Contents, Workflows, Secrets,
+  Actions and Administration. The page uses it to create `mirror-control`,
+  write the workflow and settings, store the secrets and start a sync. It is
+  also stored as the `GH_MIRROR_TOKEN` secret, which the workflow uses to read
+  your repositories.
+- The **GitLab token** is a legacy token with the `api` scope, stored as the
+  `GITLAB_TOKEN` secret.
+- "Keep me signed in on this device" stores the GitHub token in this browser.
+  Untick it on a shared computer.
+
+This is a broad GitHub token, chosen so that setup is one step. If you prefer
+least privilege, set things up by hand as described below and give the
+workflow a separate read-only token.
+
+Secrets are encrypted in the browser with the vendored
+[tweetnacl](https://github.com/dchest/tweetnacl-js) and
+[blakejs](https://github.com/dcposch/blakejs) libraries before they are sent
+to GitHub.
+
+## Mirror all your repositories by hand
+
+The same result without the setup button:
+
+1. Create a repository to hold the workflow and your settings.
+2. Add a GitLab legacy token with the `api` scope as the secret `GITLAB_TOKEN`
+   (see [GitLab tokens](#gitlab-tokens)).
+3. Add a GitHub token that can read your repositories as the secret
+   `GH_MIRROR_TOKEN`. A fine-grained token for all repositories with read-only
+   **Contents** is enough.
+4. Copy [examples/all-repos.yml](examples/all-repos.yml) to
+   `.github/workflows/mirror-gitlab.yml` and set `gitlab-namespace`.
+5. Add a `ghtogl.json` as shown below.
+
+`ghtogl.json` is plain JSON ([example](examples/ghtogl.json)):
 
 ```json
 {

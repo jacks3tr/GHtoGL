@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com https://gitlab.com; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>GHtoGL settings</title>
 <style>
 :root {
@@ -29,22 +29,26 @@ main { max-width: 800px; margin: 0 auto; padding: 32px 16px 120px; }
 h1 { font-size: 24px; margin: 0 0 4px; }
 h2 { font-size: 16px; margin: 0; }
 p { margin: 0; }
+a { color: var(--accent); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.head .actions { display: flex; gap: 8px; }
 .section { margin-top: 36px; }
 .section-head {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding-bottom: 12px; border-bottom: 1px solid var(--line);
 }
 button, select, input { font: inherit; color: inherit; }
-button, select {
+button, select, a.button {
   background: var(--control); border: 1px solid var(--line); border-radius: 999px;
   padding: 7px 14px; cursor: pointer; white-space: nowrap;
 }
-button:hover:not(:disabled), select:hover { border-color: var(--muted); }
+a.button { display: inline-block; color: var(--text); text-decoration: none; font-weight: 600; }
+button:hover:not(:disabled), select:hover, a.button:hover { border-color: var(--muted); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+button.big { padding: 10px 22px; font-size: 16px; }
 button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
 input[type=text], input[type=password], input[type=search] {
   width: 100%; background: var(--control); border: 1px solid var(--line);
@@ -53,9 +57,23 @@ input[type=text], input[type=password], input[type=search] {
 input[type=search] { border-radius: 999px; padding: 10px 16px; margin: 14px 0 4px; }
 input.invalid { border-color: var(--danger); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-label.field { display: block; margin-top: 16px; }
+label.field { display: block; margin-top: 14px; }
 label.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 24px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 20px; }
+.card-head { display: flex; align-items: center; gap: 10px; }
+.num {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-text);
+  display: grid; place-items: center; font-weight: 700; font-size: 14px;
+}
+ol.howto { margin: 12px 0 0; padding-left: 22px; }
+ol.howto li { margin-top: 6px; }
+details { margin-top: 20px; }
+summary { cursor: pointer; color: var(--muted); }
+ul.steps { list-style: none; margin: 16px 0 0; padding: 0; }
+ul.steps li { display: flex; gap: 10px; padding: 5px 0; align-items: baseline; }
+ul.steps .mark { flex: none; width: 18px; text-align: center; font-weight: 700; }
+ul.steps .done .mark { color: var(--on); }
+ul.steps .failed .mark, ul.steps .failed .why { color: var(--danger); }
 .row {
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
   padding: 14px 0; border-bottom: 1px solid var(--line);
@@ -68,6 +86,7 @@ label.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
 }
 .state-on { color: var(--on); }
 .state-off { color: var(--off); }
+.state-bad { color: var(--danger); }
 .target { margin-top: 8px; max-width: 360px; }
 .pager { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
 .switch { position: relative; width: 42px; height: 24px; flex: none; }
@@ -80,6 +99,10 @@ label.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
 .switch input:checked + span { background: var(--on); }
 .switch input:checked + span::after { transform: translateX(18px); }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.syncbar {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 20px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+}
 .savebar {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
   width: min(768px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--line);
@@ -90,7 +113,6 @@ label.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
 .notice { margin-top: 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
 .notice.error { border-color: var(--danger); color: var(--danger); }
 .empty { padding: 28px 0; text-align: center; }
-ul.plain { margin: 8px 0 0; padding-left: 20px; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 @media (max-width: 560px) {
   .row { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -101,14 +123,32 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 </head>
 <body>
 <main id="app"></main>
+<script src="vendor/nacl-fast.min.js"></script>
+<script src="vendor/blake2b.js"></script>
+<script src="seal.js"></script>
 <script>
 'use strict';
 
+// The action the generated workflow runs. Change this if you host a fork.
+const ACTION_REF = 'jacks3tr/GHtoGL@v1';
+
 const API = 'https://api.github.com';
 const STORE_KEY = 'ghtogl.connection';
+const DEFAULT_REPO = 'mirror-control';
+const DEFAULT_CONFIG = 'ghtogl.json';
+const DEFAULT_GITLAB = 'https://gitlab.com';
+const WORKFLOW_FILE = 'mirror-gitlab.yml';
+const WORKFLOW_PATH = '.github/workflows/' + WORKFLOW_FILE;
 const PAGE_SIZE = 8;
+const GITHUB_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=GHtoGL' +
+  '&description=Mirrors+my+repositories+to+GitLab&contents=write&workflows=write&secrets=write&actions=write&administration=write';
+const GITHUB_TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
+const GITLAB_TOKEN_PATH = '/-/user_settings/personal_access_tokens';
 const TARGET_RE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)+$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const NAMESPACE_RE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
+const PATH_RE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
+const URL_RE = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9_.\/-]*)?$/;
 const MODES = [
   ['follow', 'Follow personal preferences'],
   ['always', 'Always sync'],
@@ -122,20 +162,31 @@ const DEMO_REPOS = [
 ].map(([full_name, priv, fork, archived]) => ({ full_name, private: !!priv, fork: !!fork, archived: !!archived }));
 
 const app = document.getElementById('app');
+const demoParam = new URLSearchParams(location.search).get('demo');
 const state = {
-  view: 'connect',   // connect | loading | settings
-  conn: null,        // { token, repo, path, remember, demo }
+  view: 'setup',     // setup | loading | settings
+  demo: demoParam !== null,
+  form: { ghToken: '', glToken: '', remember: true, repo: '', path: DEFAULT_CONFIG, namespace: '', gitlabUrl: DEFAULT_GITLAB },
+  conn: null,        // { token, repo, path }
   login: '',
+  branch: 'main',
   repos: [],
-  config: null,      // working copy
+  config: null,      // working copy of the settings file
   saved: '',         // serialized copy of what is in the repository
   sha: null,
   query: '',
   page: 0,
   busy: false,
+  progress: [],      // setup steps: { label, status, why }
   error: '',
   notice: '',
+  run: null,         // latest workflow run, or null
+  runKnown: false,
+  syncing: false,
 };
+
+class UserError extends Error {}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ------------------------------------------------------------ DOM helper --
 
@@ -155,20 +206,27 @@ function h(tag, props, ...children) {
   return el;
 }
 
+const link = (href, text, cls) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', class: cls }, text);
+
 // ------------------------------------------------------------- GitHub API --
 
 async function gh(path, options = {}) {
-  const res = await fetch(API + path, {
-    method: options.method || 'GET',
-    cache: 'no-store',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: 'Bearer ' + state.conn.token,
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method: options.method || 'GET',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + state.conn.token,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new UserError('Could not reach api.github.com. Check your internet connection and try again.');
+  }
   if (res.status === 404 && options.allowMissing) return null;
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
@@ -191,9 +249,17 @@ function decodeBase64(b64) {
   return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
 }
 
-function contentsPath() {
-  const file = state.conn.path.split('/').map(encodeURIComponent).join('/');
-  return '/repos/' + state.conn.repo + '/contents/' + file;
+const repoPath = () => '/repos/' + state.conn.repo;
+const contentsPath = file => repoPath() + '/contents/' + file.split('/').map(encodeURIComponent).join('/');
+
+async function putFile(file, text, message) {
+  const existing = await gh(contentsPath(file), { allowMissing: true });
+  if (existing && decodeBase64(existing.content) === text) return existing.sha;
+  const res = await gh(contentsPath(file), {
+    method: 'PUT',
+    body: { message, content: encodeBase64(text), ...(existing ? { sha: existing.sha } : {}) },
+  });
+  return res.content.sha;
 }
 
 // ----------------------------------------------------------------- config --
@@ -220,6 +286,9 @@ function serialize(cfg) {
   }
   return JSON.stringify(out, null, 2) + '\n';
 }
+
+// Nothing syncs until the user chooses to, so a new file starts with the default off.
+const freshConfig = owner => ({ owner, default_sync: false, include_forks: false, include_archived: true, repos: {} });
 
 const isDirty = () => state.config && serialize(state.config) !== state.saved;
 
@@ -269,70 +338,270 @@ function allRows() {
   return state.repos.concat(extra);
 }
 
+// ------------------------------------------------------------------ setup --
+
+function workflowYaml(namespace, gitlabUrl, configPath) {
+  return [
+    '# Created by the GHtoGL settings page. Running setup there again rewrites this file.',
+    'name: Mirror to GitLab',
+    '',
+    'on:',
+    '  schedule:',
+    "    - cron: '17 * * * *' # every hour",
+    '  workflow_dispatch:',
+    '    inputs:',
+    '      dry-run:',
+    '        description: Show what would change without pushing',
+    '        type: boolean',
+    '        default: false',
+    '',
+    'concurrency:',
+    '  group: mirror-gitlab',
+    '  cancel-in-progress: false',
+    '',
+    'jobs:',
+    '  mirror:',
+    '    runs-on: ubuntu-latest',
+    '    permissions:',
+    '      contents: read',
+    '    steps:',
+    '      - uses: actions/checkout@v4',
+    '',
+    '      - uses: ' + ACTION_REF,
+    '        with:',
+    '          gitlab-token: ${{ secrets.GITLAB_TOKEN }}',
+    "          gitlab-namespace: '" + namespace + "'",
+    "          gitlab-url: '" + gitlabUrl + "'",
+    '          github-token: ${{ secrets.GH_MIRROR_TOKEN }}',
+    "          config-file: '" + configPath + "'",
+    '          manage-gitlab: true',
+    '          dry-run: ${{ inputs.dry-run || false }}',
+    '',
+  ].join('\n');
+}
+
+// Runs one visible setup step. `permission` names the GitHub token permission
+// the step depends on, used to explain a refusal.
+async function step(label, fn, permission) {
+  const item = { label, status: 'running', why: null };
+  state.progress.push(item);
+  render();
+  try {
+    const result = await fn();
+    item.status = 'done';
+    render();
+    return result;
+  } catch (err) {
+    item.status = 'failed';
+    if (err instanceof UserError) item.why = err.message;
+    else if (err.status === 401) item.why = 'GitHub rejected the token. Check that you copied all of it.';
+    else if (permission && (err.status === 403 || err.status === 404)) {
+      item.why = ['GitHub refused. Your GitHub token is missing the "' + permission + '" permission. ',
+        link(GITHUB_TOKENS_URL, 'Open your tokens'), ', click the GHtoGL token, add that permission, then press Set up again.'];
+    } else item.why = err.message;
+    render();
+    const handled = new Error('step failed');
+    handled.handled = true;
+    throw handled;
+  }
+}
+
+async function checkGitlab(token, url, namespace) {
+  const call = async path => {
+    try { return await fetch(url + '/api/v4' + path, { cache: 'no-store', headers: { 'PRIVATE-TOKEN': token } }); }
+    catch { return null; }
+  };
+  const res = await call('/user');
+  if (!res) {
+    if (namespace) return namespace;
+    throw new UserError('Could not reach ' + url + ' from this page to look up your GitLab username. Open "Advanced" below and type your GitLab namespace.');
+  }
+  if (res.status === 401) throw new UserError('GitLab rejected the token. Check that you copied all of it.');
+  if (res.status === 403) throw new UserError('The GitLab token needs the "api" scope. Create a new Legacy token with "api" ticked.');
+  if (!res.ok) throw new UserError('GitLab answered with HTTP ' + res.status + '.');
+  const user = await res.json();
+  const self = await call('/personal_access_tokens/self');
+  if (self && self.ok) {
+    const scopes = (await self.json()).scopes || [];
+    if (scopes.length && !scopes.includes('api')) {
+      throw new UserError('The GitLab token needs the "api" scope, but it only has: ' + scopes.join(', ') + '. Create a new Legacy token with "api" ticked.');
+    }
+  }
+  return namespace || user.username;
+}
+
+async function isSetUp() {
+  if (!(await gh(contentsPath(WORKFLOW_PATH), { allowMissing: true }))) return false;
+  try {
+    const names = (await gh(repoPath() + '/actions/secrets?per_page=100')).secrets.map(s => s.name);
+    return names.includes('GITLAB_TOKEN') && names.includes('GH_MIRROR_TOKEN');
+  } catch {
+    return true; // cannot list secrets with this token; assume an earlier setup finished
+  }
+}
+
+async function start(auto) {
+  if (state.busy) return;
+  const f = state.form;
+  state.error = '';
+  state.notice = '';
+  state.progress = [];
+
+  const ghToken = f.ghToken.trim();
+  const glToken = f.glToken.trim();
+  const gitlabUrl = (f.gitlabUrl.trim() || DEFAULT_GITLAB).replace(/\/+$/, '');
+  const configPath = f.path.trim().replace(/^\/+/, '') || DEFAULT_CONFIG;
+  const fail = message => { state.error = message; state.view = 'setup'; render(); };
+  if (!state.demo) {
+    if (!ghToken) return fail('Paste your GitHub token in step 1.');
+    if (f.repo.trim() && !REPO_RE.test(f.repo.trim())) return fail('Settings repository must look like owner/name.');
+    if (!PATH_RE.test(configPath)) return fail('Settings file must be a simple path such as ghtogl.json.');
+    if (f.namespace.trim() && !NAMESPACE_RE.test(f.namespace.trim())) return fail('GitLab namespace must look like name or group/subgroup.');
+    if (!URL_RE.test(gitlabUrl)) return fail('GitLab address must start with https://');
+  }
+
+  state.busy = true;
+  state.view = auto ? 'loading' : 'setup';
+  render();
+  let notice = '';
+  try {
+    if (state.demo) {
+      state.conn = { token: '', repo: 'octo/' + DEFAULT_REPO, path: DEFAULT_CONFIG };
+      state.login = 'octo';
+      if (!auto) {
+        for (const label of ['Check GitHub token', 'Check GitLab token', 'Create settings repository',
+          'Save both tokens as repository secrets', 'Install the mirror workflow', 'Create the settings file']) {
+          await step(label, () => sleep(350));
+        }
+        notice = 'Setup complete (sample data, nothing was created).';
+      }
+    } else {
+      state.conn = { token: ghToken, repo: f.repo.trim(), path: configPath };
+      const user = await step('Check GitHub token', () => gh('/user'));
+      state.login = user.login;
+      if (!state.conn.repo) state.conn.repo = user.login + '/' + DEFAULT_REPO;
+      const [owner, name] = state.conn.repo.split('/');
+      let repo = await gh(repoPath(), { allowMissing: true });
+
+      if (!glToken) {
+        if (!repo || !(await isSetUp())) {
+          throw new UserError('This account is not set up yet. Paste your GitLab token in step 2 as well, then press Set up.');
+        }
+      } else {
+        const namespace = await step('Check GitLab token', () => checkGitlab(glToken, gitlabUrl, f.namespace.trim()));
+        if (!NAMESPACE_RE.test(namespace)) throw new UserError('Unexpected GitLab namespace "' + namespace + '".');
+
+        if (!repo) {
+          repo = await step('Create settings repository ' + state.conn.repo, async () => {
+            if (owner.toLowerCase() !== user.login.toLowerCase()) {
+              throw new UserError('Repository ' + state.conn.repo + ' does not exist. Create it on GitHub first, then press Set up again.');
+            }
+            try {
+              return await gh('/user/repos', {
+                method: 'POST',
+                body: { name, private: true, auto_init: true, description: 'GHtoGL settings: mirrors my repositories to GitLab' },
+              });
+            } catch (err) {
+              if (err.status !== 403 && err.status !== 404) throw err;
+              throw new UserError('GitHub did not let this token create a repository. Create a private repository named "' + name + '" at https://github.com/new, then press Set up again.');
+            }
+          });
+        }
+
+        await step('Save both tokens as repository secrets', async () => {
+          const key = await gh(repoPath() + '/actions/secrets/public-key');
+          for (const [secret, value] of [['GITLAB_TOKEN', glToken], ['GH_MIRROR_TOKEN', ghToken]]) {
+            await gh(repoPath() + '/actions/secrets/' + secret, {
+              method: 'PUT',
+              body: { encrypted_value: sealSecret(value, key.key), key_id: key.key_id },
+            });
+          }
+        }, 'Secrets: Read and write');
+
+        await step('Install the mirror workflow', () =>
+          putFile(WORKFLOW_PATH, workflowYaml(namespace, gitlabUrl, configPath), 'Set up GHtoGL mirror workflow'),
+        'Workflows: Read and write');
+
+        await step('Create the settings file', async () => {
+          if (!(await gh(contentsPath(configPath), { allowMissing: true }))) {
+            await putFile(configPath, serialize(normalize(freshConfig(user.login))), 'Create GHtoGL settings');
+          }
+        }, 'Contents: Read and write');
+
+        notice = 'Setup complete. Mirrors go to gitlab.com/' + namespace + '. Nothing syncs yet: choose repositories below, press Save, then Sync now.';
+        if (gitlabUrl !== DEFAULT_GITLAB) notice = notice.replace('gitlab.com/', gitlabUrl.replace(/^https:\/\//, '') + '/');
+      }
+      state.branch = (repo && repo.default_branch) || 'main';
+    }
+
+    await loadSettings();
+    persist();
+    f.glToken = '';
+    state.notice = notice || state.notice;
+    state.view = 'settings';
+  } catch (err) {
+    if (!err.handled) state.error = err instanceof UserError || !err.status ? err.message : 'GitHub said: ' + err.message;
+    if (err.status === 401) state.error = 'GitHub rejected the token. Check that you copied all of it.';
+    state.view = 'setup';
+  }
+  state.busy = false;
+  render();
+  if (state.view === 'settings') refreshRun();
+}
+
+async function loadSettings() {
+  let raw;
+  if (state.demo) {
+    state.repos = DEMO_REPOS;
+    state.sha = null;
+    raw = { ...freshConfig('octo'), repos: { 'octo/simulator': { sync: true }, 'octo/notes': { sync: false } } };
+    state.saved = serialize(normalize(raw));
+  } else {
+    const file = await gh(contentsPath(state.conn.path), { allowMissing: true });
+    state.sha = file ? file.sha : null;
+    if (file) {
+      try { raw = JSON.parse(decodeBase64(file.content)); }
+      catch { throw new UserError(state.conn.path + ' in ' + state.conn.repo + ' is not valid JSON.'); }
+      state.saved = serialize(normalize(raw));
+    } else {
+      raw = freshConfig(state.login);
+      state.saved = '';
+      state.notice = state.conn.path + ' does not exist yet. Saving will create it.';
+    }
+    const owner = String(raw.owner || state.login).toLowerCase();
+    const repos = [];
+    for (let page = 1; ; page++) {
+      const batch = await gh('/user/repos?affiliation=owner,organization_member&sort=full_name&per_page=100&page=' + page);
+      repos.push(...batch.filter(r => r.owner.login.toLowerCase() === owner && r.full_name.toLowerCase() !== state.conn.repo.toLowerCase()));
+      if (batch.length < 100) break;
+    }
+    state.repos = repos.map(r => ({ full_name: r.full_name, private: r.private, fork: r.fork, archived: r.archived }));
+  }
+  const cfg = normalize(raw);
+  if (!cfg.owner) cfg.owner = state.login;
+  // Use GitHub's spelling of each repository name.
+  const canonical = new Map(state.repos.map(r => [r.full_name.toLowerCase(), r.full_name]));
+  for (const name of Object.keys(cfg.repos)) {
+    const real = canonical.get(name.toLowerCase());
+    if (real && real !== name) { cfg.repos[real] = cfg.repos[name]; delete cfg.repos[name]; }
+  }
+  state.config = cfg;
+  state.query = '';
+  state.page = 0;
+}
+
 // ---------------------------------------------------------------- actions --
 
 function loadSaved() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
 }
 
-function persist(conn) {
+function persist() {
+  if (state.demo) return;
   try {
-    if (conn.remember) localStorage.setItem(STORE_KEY, JSON.stringify(conn));
+    if (state.form.remember) localStorage.setItem(STORE_KEY, JSON.stringify(state.conn));
     else localStorage.removeItem(STORE_KEY);
   } catch { /* storage unavailable */ }
-}
-
-async function connect(conn) {
-  state.conn = conn;
-  state.error = '';
-  state.notice = '';
-  state.view = 'loading';
-  render();
-  try {
-    let raw = {};
-    if (conn.demo) {
-      state.login = 'octo';
-      state.repos = DEMO_REPOS;
-      state.sha = null;
-      raw = { owner: 'octo', default_sync: true, repos: { 'octo/simulator': { sync: true }, 'octo/notes': { sync: false } } };
-    } else {
-      const user = await gh('/user');
-      state.login = user.login;
-      const file = await gh(contentsPath(), { allowMissing: true });
-      state.sha = file ? file.sha : null;
-      if (file) {
-        try { raw = JSON.parse(decodeBase64(file.content)); }
-        catch { throw new Error(conn.path + ' in ' + conn.repo + ' is not valid JSON.'); }
-      }
-      const owner = String(raw.owner || user.login).toLowerCase();
-      const repos = [];
-      for (let page = 1; ; page++) {
-        const batch = await gh('/user/repos?affiliation=owner,organization_member&sort=full_name&per_page=100&page=' + page);
-        repos.push(...batch.filter(r => r.owner.login.toLowerCase() === owner));
-        if (batch.length < 100) break;
-      }
-      state.repos = repos.map(r => ({ full_name: r.full_name, private: r.private, fork: r.fork, archived: r.archived }));
-    }
-    const cfg = normalize(raw);
-    if (!cfg.owner) cfg.owner = state.login;
-    // Use GitHub's spelling of each repository name.
-    const canonical = new Map(state.repos.map(r => [r.full_name.toLowerCase(), r.full_name]));
-    for (const name of Object.keys(cfg.repos)) {
-      const real = canonical.get(name.toLowerCase());
-      if (real && real !== name) { cfg.repos[real] = cfg.repos[name]; delete cfg.repos[name]; }
-    }
-    state.config = cfg;
-    state.saved = state.sha || conn.demo ? serialize(normalize(raw.owner ? raw : { ...raw, owner: cfg.owner })) : '';
-    state.query = '';
-    state.page = 0;
-    state.view = 'settings';
-    persist(conn);
-    if (!state.sha && !conn.demo) state.notice = conn.path + ' does not exist yet. Saving will create it.';
-  } catch (err) {
-    state.view = 'connect';
-    state.error = err.status === 401 ? 'GitHub rejected the token.' : err.message;
-  }
-  render();
 }
 
 async function save() {
@@ -343,20 +612,18 @@ async function save() {
   render();
   const text = serialize(state.config);
   try {
-    if (!state.conn.demo) {
-      const res = await gh(contentsPath(), {
+    if (!state.demo) {
+      const res = await gh(contentsPath(state.conn.path), {
         method: 'PUT',
         body: { message: 'Update GHtoGL sync settings', content: encodeBase64(text), ...(state.sha ? { sha: state.sha } : {}) },
       });
       state.sha = res.content.sha;
     }
     state.saved = text;
-    state.notice = state.conn.demo
-      ? 'Demo mode: nothing was written.'
-      : 'Saved to ' + state.conn.repo + '. The next sync run uses these settings.';
+    state.notice = 'Saved. Your choices apply from the next sync, which runs every hour. Press Sync now to run one immediately.';
   } catch (err) {
     state.error = err.status === 409 || err.status === 422
-      ? 'The settings file changed on GitHub since this page loaded. Reload to pick up the changes, then try again.'
+      ? 'The settings changed on GitHub since this page loaded. Reload the page, then try again.'
       : 'Saving failed: ' + err.message;
   }
   state.busy = false;
@@ -364,62 +631,164 @@ async function save() {
 }
 
 function discard() {
-  state.config = normalize(state.saved ? JSON.parse(state.saved) : { owner: state.config.owner });
+  state.config = normalize(state.saved ? JSON.parse(state.saved) : freshConfig(state.config.owner));
   state.error = '';
   render();
 }
 
-function disconnect(forget) {
+function signOut() {
   if (isDirty() && !confirm('Discard unsaved changes?')) return;
-  if (forget) { try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ } }
-  state.view = 'connect';
+  try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
+  state.form.ghToken = '';
+  state.form.glToken = '';
   state.conn = null;
   state.config = null;
   state.error = '';
   state.notice = '';
+  state.progress = [];
+  state.view = 'setup';
   render();
+}
+
+function updateTokens() {
+  if (isDirty() && !confirm('Discard unsaved changes?')) return;
+  state.progress = [];
+  state.error = '';
+  state.view = 'setup';
+  render();
+}
+
+// -------------------------------------------------------------- sync runs --
+
+async function refreshRun() {
+  if (state.demo) { state.runKnown = true; renderSyncBar(); return; }
+  try {
+    const data = await gh(repoPath() + '/actions/workflows/' + WORKFLOW_FILE + '/runs?per_page=1');
+    state.run = data.workflow_runs[0] || null;
+    state.runKnown = true;
+  } catch {
+    state.runKnown = false;
+  }
+  renderSyncBar();
+}
+
+async function syncNow() {
+  if (state.syncing) return;
+  state.syncing = true;
+  state.error = '';
+  renderSyncBar();
+  const since = Date.now() - 15000;
+  try {
+    if (state.demo) {
+      state.run = { status: 'in_progress' };
+      renderSyncBar();
+      await sleep(2500);
+      state.run = { status: 'completed', conclusion: 'success', created_at: new Date().toISOString() };
+    } else {
+      await gh(repoPath() + '/actions/workflows/' + WORKFLOW_FILE + '/dispatches', { method: 'POST', body: { ref: state.branch } });
+      state.run = { status: 'queued' };
+      renderSyncBar();
+      for (let i = 0; i < 100 && state.view === 'settings'; i++) {
+        await sleep(6000);
+        const data = await gh(repoPath() + '/actions/workflows/' + WORKFLOW_FILE + '/runs?per_page=1');
+        const run = data.workflow_runs[0];
+        if (run && Date.parse(run.created_at) >= since) {
+          state.run = run;
+          renderSyncBar();
+          if (run.status === 'completed') break;
+        }
+      }
+    }
+  } catch (err) {
+    state.error = err.status === 403 || err.status === 404
+      ? 'Could not start a sync. Your GitHub token is missing the "Actions: Read and write" permission.'
+      : 'Could not start a sync: ' + err.message;
+    state.syncing = false;
+    render();
+    return;
+  }
+  state.syncing = false;
+  renderSyncBar();
+}
+
+function timeAgo(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 5400) return Math.round(s / 60) + ' minutes ago';
+  if (s < 129600) return Math.round(s / 3600) + ' hours ago';
+  return Math.round(s / 86400) + ' days ago';
 }
 
 // ------------------------------------------------------------------ views --
 
-function connectView() {
-  const saved = loadSaved();
-  const token = h('input', { type: 'password', autocomplete: 'off', value: saved.token || '', placeholder: 'github_pat_...' });
-  const repo = h('input', { type: 'text', value: saved.repo || '', placeholder: 'you/mirror-control', spellcheck: false });
-  const path = h('input', { type: 'text', value: saved.path || 'ghtogl.json', spellcheck: false });
-  const remember = h('input', { type: 'checkbox', checked: !!saved.remember });
-  const submit = () => {
-    const conn = { token: token.value.trim(), repo: repo.value.trim(), path: path.value.trim().replace(/^\/+/, ''), remember: remember.checked };
-    if (!conn.token) { state.error = 'Enter a GitHub token.'; return render(); }
-    if (!REPO_RE.test(conn.repo)) { state.error = 'Settings repository must look like owner/name.'; return render(); }
-    if (!conn.path) { state.error = 'Enter the settings file path.'; return render(); }
-    connect(conn);
-  };
-  const onKey = e => { if (e.key === 'Enter') submit(); };
-  for (const el of [token, repo, path]) el.addEventListener('keydown', onKey);
+function field(key, type, placeholder, label) {
+  return h('input', {
+    type, placeholder, value: state.form[key], autocomplete: 'off', spellcheck: false, 'aria-label': label,
+    disabled: state.busy,
+    oninput: e => { state.form[key] = e.target.value; },
+    onkeydown: e => { if (e.key === 'Enter') start(false); },
+  });
+}
+
+function setupView() {
+  const f = state.form;
+  const gitlabUrl = (f.gitlabUrl.trim() || DEFAULT_GITLAB).replace(/\/+$/, '');
+  const marks = { running: '…', done: '✓', failed: '✕' };
 
   return [
-    h('h1', {}, 'GHtoGL'),
-    h('p', { class: 'muted' }, 'Choose which GitHub repositories are mirrored to GitLab'),
-    state.error && h('div', { class: 'notice error', role: 'alert' }, state.error),
+    h('div', { class: 'head' },
+      h('div', {},
+        h('h1', {}, 'Set up GHtoGL'),
+        h('p', { class: 'muted' }, 'Back up your GitHub repositories to GitLab automatically. Two tokens, one button.')),
+      state.config && h('button', { onclick: () => { state.view = 'settings'; state.error = ''; render(); refreshRun(); } }, 'Back to settings')),
+
     h('div', { class: 'card' },
-      h('h2', {}, 'Connect to GitHub'),
-      h('p', { class: 'muted small', style: 'margin-top:6px' },
-        'Settings are stored as a JSON file in the repository that runs your mirror workflow. ',
-        'This page talks only to api.github.com; there is no server behind it.'),
-      h('label', { class: 'field' }, h('span', {}, 'GitHub token'), token),
-      h('p', { class: 'muted small', style: 'margin-top:6px' }, 'A fine-grained personal access token with:'),
-      h('ul', { class: 'plain muted small' },
-        h('li', {}, 'Metadata: read, on all repositories (to list them)'),
-        h('li', {}, 'Contents: read and write, on the settings repository')),
-      h('label', { class: 'field' }, h('span', {}, 'Settings repository'), repo),
-      h('label', { class: 'field' }, h('span', {}, 'Settings file'), path),
-      h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:16px' }, remember,
-        h('span', {}, 'Remember on this device (stores the token in this browser)')),
-      h('div', { style: 'display:flex;gap:12px;align-items:center;margin-top:20px;flex-wrap:wrap' },
-        h('button', { class: 'primary', onclick: submit }, 'Connect'),
-        h('button', { class: 'link', onclick: () => connect({ demo: true, repo: 'octo/mirror-control', path: 'ghtogl.json' }) },
-          'Try it with sample data'))),
+      h('div', { class: 'card-head' }, h('span', { class: 'num' }, '1'), h('h2', {}, 'GitHub token')),
+      h('ol', { class: 'howto' },
+        h('li', {}, link(GITHUB_TOKEN_URL, 'Open the GitHub token page', 'button'), ' The permissions are already filled in.'),
+        h('li', {}, 'Under ', h('strong', {}, 'Repository access'), ', choose ', h('strong', {}, 'All repositories'), '.'),
+        h('li', {}, 'Scroll down, click ', h('strong', {}, 'Generate token'), ', and copy the token.'),
+        h('li', {}, 'Paste it here:')),
+      h('label', { class: 'field' }, field('ghToken', 'password', 'github_pat_...', 'GitHub token'))),
+
+    h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'num' }, '2'), h('h2', {}, 'GitLab token')),
+      h('ol', { class: 'howto' },
+        h('li', {}, link(gitlabUrl + GITLAB_TOKEN_PATH, 'Open the GitLab token page', 'button')),
+        h('li', {}, 'Click ', h('strong', {}, 'Generate token'), ' and choose ', h('strong', {}, 'Legacy token'), '.'),
+        h('li', {}, 'Tick ', h('strong', {}, 'api'), ', create the token, and copy it.'),
+        h('li', {}, 'Paste it here:')),
+      h('label', { class: 'field' }, field('glToken', 'password', 'glpat-...', 'GitLab token')),
+      h('p', { class: 'muted small', style: 'margin-top:8px' },
+        'Already set up and just signing in on a new device? Leave this one empty.')),
+
+    h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:20px' },
+      h('input', { type: 'checkbox', checked: f.remember, onchange: e => { f.remember = e.target.checked; } }),
+      h('span', {}, 'Keep me signed in on this device')),
+
+    h('div', { style: 'display:flex;gap:16px;align-items:center;margin-top:16px;flex-wrap:wrap' },
+      h('button', { class: 'primary big', disabled: state.busy, onclick: () => start(false) }, state.busy ? 'Setting up...' : 'Set up'),
+      !state.demo && h('a', { href: '?demo' }, 'See it with sample data first')),
+
+    state.error && h('div', { class: 'notice error', role: 'alert' }, state.error),
+    state.progress.length > 0 && h('ul', { class: 'steps', 'aria-live': 'polite' },
+      state.progress.map(p => h('li', { class: p.status },
+        h('span', { class: 'mark' }, marks[p.status]),
+        h('span', {}, p.label, p.why && h('div', { class: 'why small' }, p.why))))),
+
+    h('p', { class: 'muted small', style: 'margin-top:24px' },
+      'What Set up does: creates a private repository named ', h('code', {}, DEFAULT_REPO),
+      ' on your GitHub account, stores both tokens in it as encrypted secrets, and adds a workflow that copies your chosen repositories to GitLab every hour. ',
+      'This page has no server: your tokens go only to GitHub and GitLab.'),
+
+    h('details', {},
+      h('summary', {}, 'Advanced'),
+      h('label', { class: 'field' }, h('span', {}, 'Settings repository'), field('repo', 'text', 'you/' + DEFAULT_REPO + ' (default)', 'Settings repository')),
+      h('label', { class: 'field' }, h('span', {}, 'Settings file'), field('path', 'text', DEFAULT_CONFIG, 'Settings file')),
+      h('label', { class: 'field' }, h('span', {}, 'GitLab namespace'), field('namespace', 'text', 'your GitLab username (default)', 'GitLab namespace')),
+      h('label', { class: 'field' }, h('span', {}, 'GitLab address'), field('gitlabUrl', 'text', DEFAULT_GITLAB, 'GitLab address')),
+      h('p', { class: 'muted small', style: 'margin-top:8px' },
+        'For a self-hosted GitLab, enter its address and your namespace; this page can only look the namespace up on gitlab.com.')),
   ];
 }
 
@@ -448,7 +817,7 @@ function repoRow(repo) {
     const bad = entry.target && !TARGET_RE.test(entry.target);
     target = h('input', {
       type: 'text', class: 'target' + (bad ? ' invalid' : ''), value: entry.target || '', spellcheck: false,
-      placeholder: 'GitLab project (default: namespace/' + name.split('/')[1] + ')',
+      placeholder: 'GitLab project (optional)',
       'aria-label': 'GitLab project for ' + name,
       oninput: e => {
         setTarget(name, e.target.value.trim());
@@ -497,12 +866,15 @@ function settingsView() {
       h('div', {},
         h('h1', {}, 'Sync settings'),
         h('p', { class: 'muted' }, 'Choose which GitHub repositories are mirrored to GitLab')),
-      h('button', { onclick: () => disconnect(false) }, state.conn.demo ? 'Exit demo' : 'Disconnect')),
+      h('div', { class: 'actions' },
+        !state.demo && h('button', { onclick: updateTokens }, 'Update tokens'),
+        state.demo ? h('a', { class: 'button', href: location.pathname }, 'Exit sample') : h('button', { onclick: signOut }, 'Sign out'))),
     h('p', { class: 'muted small', style: 'margin-top:10px' },
-      state.conn.demo ? 'Sample data. ' : 'Signed in as ' + state.login + '. ',
-      'Settings file: ', h('code', {}, state.conn.repo + '/' + state.conn.path)),
+      state.demo ? 'Sample data. Nothing here is real or saved.' : 'Signed in as ' + state.login + '. Settings are stored in ',
+      !state.demo && h('code', {}, state.conn.repo + '/' + state.conn.path)),
     state.error && h('div', { class: 'notice error', role: 'alert' }, state.error),
     state.notice && h('div', { class: 'notice', role: 'status' }, state.notice),
+    h('div', { id: 'syncbar-slot' }),
 
     h('div', { class: 'section' },
       h('div', { class: 'section-head' },
@@ -529,6 +901,26 @@ function settingsView() {
   ];
 }
 
+function renderSyncBar() {
+  const slot = document.getElementById('syncbar-slot');
+  if (!slot) return;
+  slot.replaceChildren();
+  if (!state.runKnown) return;
+  const run = state.run;
+  let text;
+  let cls = 'muted';
+  if (!run) text = 'No sync has run yet.';
+  else if (run.status !== 'completed') text = 'Sync is running. This can take a few minutes...';
+  else if (run.conclusion === 'success') { text = 'Last sync succeeded ' + timeAgo(run.created_at) + '.'; cls = 'state-on'; }
+  else { text = 'Last sync failed ' + timeAgo(run.created_at) + '.'; cls = 'state-bad'; }
+  const dirty = isDirty();
+  slot.append(h('div', { class: 'syncbar', role: 'status' },
+    h('span', {}, h('span', { class: cls }, text), ' ',
+      run && run.html_url && link(run.html_url, 'View details'),
+      dirty && h('span', { class: 'muted' }, ' Save your changes before syncing.')),
+    h('button', { disabled: state.syncing || dirty, onclick: syncNow }, state.syncing ? 'Syncing...' : 'Sync now')));
+}
+
 function renderSaveBar() {
   const slot = document.getElementById('savebar-slot');
   if (!slot) return;
@@ -536,7 +928,7 @@ function renderSaveBar() {
   if (!isDirty()) return;
   const bad = invalidTargets();
   slot.append(h('div', { class: 'savebar', role: 'region', 'aria-label': 'Unsaved changes' },
-    h('span', { class: bad.length ? '' : 'muted' , style: bad.length ? 'color:var(--danger)' : '' },
+    h('span', { class: bad.length ? 'state-bad' : 'muted' },
       bad.length ? 'GitLab project must look like namespace/project: ' + bad.join(', ') : 'You have unsaved changes'),
     h('div', { class: 'actions' },
       h('button', { disabled: state.busy, onclick: discard }, 'Discard'),
@@ -546,19 +938,29 @@ function renderSaveBar() {
 
 function render() {
   let view;
-  if (state.view === 'loading') view = [h('h1', {}, 'GHtoGL'), h('p', { class: 'muted', role: 'status' }, 'Loading repositories...')];
+  if (state.view === 'loading') view = [h('h1', {}, 'GHtoGL'), h('p', { class: 'muted', role: 'status' }, 'Loading your repositories...')];
   else if (state.view === 'settings') view = settingsView();
-  else view = connectView();
+  else view = setupView();
   app.replaceChildren(...view.flat().filter(Boolean));
+  renderSyncBar();
   renderSaveBar();
 }
 
 window.addEventListener('beforeunload', e => { if (isDirty()) e.preventDefault(); });
 
-if (new URLSearchParams(location.search).has('demo')) {
-  connect({ demo: true, repo: 'octo/mirror-control', path: 'ghtogl.json' });
+// -------------------------------------------------------------------- boot --
+
+if (state.demo) {
+  if (demoParam === 'setup') render();
+  else start(true);
 } else {
-  render();
+  const saved = loadSaved();
+  if (saved.token) {
+    Object.assign(state.form, { ghToken: saved.token, repo: saved.repo || '', path: saved.path || DEFAULT_CONFIG });
+    start(true);
+  } else {
+    render();
+  }
 }
 </script>
 </body>
