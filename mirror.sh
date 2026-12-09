@@ -367,6 +367,7 @@ log "mirrored ${#ok[@]}, skipped ${#skipped[@]}, failed ${#failed[@]}$mode"
 for r in ${skipped[@]+"${skipped[@]}"}; do log "skipped: $r"; done
 
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  # shellcheck disable=SC2016 # the backticks are Markdown, not command substitution
   {
     printf '### GitHub to GitLab mirror%s\n\n| Repository | Result |\n| --- | --- |\n' "$mode"
     for r in ${ok[@]+"${ok[@]}"}; do printf '| `%s` | ok |\n' "$r"; done
