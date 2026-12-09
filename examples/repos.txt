@@ -1,0 +1,9 @@
+# Per-repository settings. Anything not listed here follows "default-sync".
+#
+#   owner/repo                      always sync
+#   owner/repo = namespace/project  always sync, to a specific GitLab project
+#   !owner/repo                     never sync
+
+your-user/important-project
+your-user/website = your-group/sites/website
+!your-user/scratchpad

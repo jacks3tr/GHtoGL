@@ -1,0 +1,99 @@
+name: GHtoGL - mirror GitHub to GitLab
+description: Mirror GitHub repositories (branches and tags) to GitLab without GitLab's paid pull mirroring.
+author: GHtoGL contributors
+branding:
+  icon: copy
+  color: orange
+
+inputs:
+  gitlab-token:
+    description: GitLab access token. Needs write_repository, or api when manage-gitlab is true.
+    required: true
+  gitlab-namespace:
+    description: GitLab user or group path that receives the mirrors (e.g. "me" or "group/subgroup").
+    required: false
+    default: ''
+  gitlab-url:
+    description: Base URL of the GitLab instance.
+    required: false
+    default: https://gitlab.com
+  github-token:
+    description: Token used to read from GitHub. The default token can only read the current repository.
+    required: false
+    default: ${{ github.token }}
+  repos:
+    description: >
+      Per-repository settings, one per line. "owner/repo" always syncs,
+      "owner/repo = namespace/project" always syncs to that target, and
+      "!owner/repo" never syncs. Defaults to the current repository.
+    required: false
+    default: ''
+  repos-file:
+    description: Path to a file with the same format as "repos" (needs a checkout step first).
+    required: false
+    default: ''
+  discover-owner:
+    description: GitHub user or organisation whose repositories are discovered automatically.
+    required: false
+    default: ''
+  default-sync:
+    description: Whether discovered repositories that are not listed in "repos" are synced.
+    required: false
+    default: 'true'
+  include-forks:
+    description: Include forks in discovery.
+    required: false
+    default: 'false'
+  include-archived:
+    description: Include archived repositories in discovery.
+    required: false
+    default: 'true'
+  manage-gitlab:
+    description: >
+      Use the GitLab API to create missing projects, remove branch protection
+      and keep the default branch aligned. Needs a token with the api scope.
+    required: false
+    default: 'false'
+  visibility:
+    description: Visibility of projects created by manage-gitlab (private, internal or public).
+    required: false
+    default: private
+  prune:
+    description: Delete branches and tags on GitLab that no longer exist on GitHub.
+    required: false
+    default: 'true'
+  force:
+    description: Overwrite GitLab branches and tags whose history was rewritten on GitHub.
+    required: false
+    default: 'true'
+  lfs:
+    description: Also copy Git LFS objects.
+    required: false
+    default: 'false'
+  dry-run:
+    description: Show what would be pushed without changing GitLab.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GITLAB_TOKEN: ${{ inputs.gitlab-token }}
+        GITLAB_NAMESPACE: ${{ inputs.gitlab-namespace }}
+        GITLAB_URL: ${{ inputs.gitlab-url }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        REPOS: ${{ inputs.repos }}
+        REPOS_FILE: ${{ inputs.repos-file }}
+        DISCOVER_OWNER: ${{ inputs.discover-owner }}
+        DEFAULT_SYNC: ${{ inputs.default-sync }}
+        INCLUDE_FORKS: ${{ inputs.include-forks }}
+        INCLUDE_ARCHIVED: ${{ inputs.include-archived }}
+        MANAGE_GITLAB: ${{ inputs.manage-gitlab }}
+        GITLAB_VISIBILITY: ${{ inputs.visibility }}
+        PRUNE: ${{ inputs.prune }}
+        FORCE: ${{ inputs.force }}
+        LFS: ${{ inputs.lfs }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "$GITHUB_ACTION_PATH/mirror.sh"
