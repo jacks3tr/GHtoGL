@@ -22,8 +22,9 @@ Actions secrets.
 ## Mirror one repository
 
 1. Create an empty project on GitLab with the same name as the GitHub repository.
-2. On GitLab, create an access token with the `write_repository` scope
-   (Edit profile → Access tokens).
+2. On GitLab, create a [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens):
+   choose **Generate token → Legacy token** and tick the `write_repository`
+   scope (see [GitLab tokens](#gitlab-tokens)).
 3. On GitHub, add it as a repository secret named `GITLAB_TOKEN`
    (Settings → Secrets and variables → Actions).
 4. Add `.github/workflows/mirror-gitlab.yml` ([example](examples/single-repo.yml)):
@@ -62,7 +63,8 @@ to be added to the repositories being mirrored.
 
 1. Pick a repository to hold the workflow and your settings (a private
    `mirror-control` repository works well).
-2. GitLab token with the `api` scope → secret `GITLAB_TOKEN`.
+2. GitLab legacy token with the `api` scope → secret `GITLAB_TOKEN`
+   (see [GitLab tokens](#gitlab-tokens)).
 3. GitHub token that can read your repositories → secret `GH_MIRROR_TOKEN`.
    A fine-grained token with read-only **Contents** and **Metadata** on all
    repositories is enough.
@@ -151,6 +153,19 @@ preview a settings change before it touches GitLab.
 | `force` | `true` | Overwrite rewritten branches and tags. |
 | `lfs` | `false` | Also copy Git LFS objects. |
 | `dry-run` | `false` | Report what would be pushed without changing anything. |
+
+## GitLab tokens
+
+Create the token at
+[User settings → Access → Personal access tokens](https://gitlab.com/-/user_settings/personal_access_tokens).
+The **Generate token** button offers two kinds:
+
+- **Legacy token** – the kind with scope checkboxes, and the one GHtoGL is
+  tested with. Tick `api` if you use `manage-gitlab`, otherwise
+  `write_repository`.
+- **Fine-grained token** – per-resource permissions. Pushing needs
+  **Code → Push**; the permissions `manage-gitlab` needs have not been worked
+  out yet, so use a legacy token with it for now.
 
 ## Things to know
 
