@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>GHtoGL settings</title>
+<style>
+:root {
+  --bg: #ffffff; --panel: #f6f6f7; --text: #18181b; --muted: #6b6b76; --line: #e4e4e8;
+  --accent: #c2410c; --accent-text: #ffffff; --on: #15803d; --off: #8a8a94; --danger: #b91c1c;
+  --control: #ffffff; --shadow: 0 6px 24px rgba(0,0,0,.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0b0d; --panel: #17171a; --text: #f2f2f3; --muted: #a0a0ab; --line: #2a2a30;
+    --accent: #fb923c; --accent-text: #1a1005; --on: #4ade80; --off: #77777f; --danger: #f87171;
+    --control: #1f1f24; --shadow: 0 6px 24px rgba(0,0,0,.5);
+  }
+}
+* { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 800px; margin: 0 auto; padding: 32px 16px 120px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.section { margin-top: 36px; }
+.section-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+button, select, input { font: inherit; color: inherit; }
+button, select {
+  background: var(--control); border: 1px solid var(--line); border-radius: 999px;
+  padding: 7px 14px; cursor: pointer; white-space: nowrap;
+}
+button:hover:not(:disabled), select:hover { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+input[type=text], input[type=password], input[type=search] {
+  width: 100%; background: var(--control); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 12px;
+}
+input[type=search] { border-radius: 999px; padding: 10px 16px; margin: 14px 0 4px; }
+input.invalid { border-color: var(--danger); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.field { display: block; margin-top: 16px; }
+label.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 24px; }
+.row {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 14px 0; border-bottom: 1px solid var(--line);
+}
+.row .info { min-width: 0; flex: 1; }
+.row .name { font-weight: 600; overflow-wrap: anywhere; }
+.badge {
+  display: inline-block; font-size: 11px; font-weight: 500; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px; vertical-align: 1px;
+}
+.state-on { color: var(--on); }
+.state-off { color: var(--off); }
+.target { margin-top: 8px; max-width: 360px; }
+.pager { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
+.switch { position: relative; width: 42px; height: 24px; flex: none; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; background: var(--off); border-radius: 999px; transition: background .15s; pointer-events: none; }
+.switch span::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+  background: #fff; border-radius: 50%; transition: transform .15s;
+}
+.switch input:checked + span { background: var(--on); }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.savebar {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  width: min(768px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: var(--shadow); padding: 12px 16px;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.savebar .actions { display: flex; gap: 8px; }
+.notice { margin-top: 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.notice.error { border-color: var(--danger); color: var(--danger); }
+.empty { padding: 28px 0; text-align: center; }
+ul.plain { margin: 8px 0 0; padding-left: 20px; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+@media (max-width: 560px) {
+  .row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .row.pref { flex-direction: row; align-items: center; }
+  .row select { width: 100%; }
+}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+'use strict';
+
+const API = 'https://api.github.com';
+const STORE_KEY = 'ghtogl.connection';
+const PAGE_SIZE = 8;
+const TARGET_RE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)+$/;
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const MODES = [
+  ['follow', 'Follow personal preferences'],
+  ['always', 'Always sync'],
+  ['never', 'Never sync'],
+];
+const DEMO_REPOS = [
+  ['octo/desktop-app', 0, 0, 0], ['octo/seed-data', 1, 0, 0], ['octo/diagnostic-queries', 1, 0, 0],
+  ['octo/simulator', 0, 0, 0], ['octo/trading-center', 1, 0, 0], ['octo/lux', 0, 0, 0],
+  ['octo/website', 0, 0, 0], ['octo/fishing-bot', 0, 0, 0], ['octo/dotfiles', 0, 0, 0],
+  ['octo/linux', 0, 1, 0], ['octo/old-blog', 0, 0, 1], ['octo/notes', 1, 0, 0],
+].map(([full_name, priv, fork, archived]) => ({ full_name, private: !!priv, fork: !!fork, archived: !!archived }));
+
+const app = document.getElementById('app');
+const state = {
+  view: 'connect',   // connect | loading | settings
+  conn: null,        // { token, repo, path, remember, demo }
+  login: '',
+  repos: [],
+  config: null,      // working copy
+  saved: '',         // serialized copy of what is in the repository
+  sha: null,
+  query: '',
+  page: 0,
+  busy: false,
+  error: '',
+  notice: '',
+};
+
+// ------------------------------------------------------------ DOM helper --
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+// ------------------------------------------------------------- GitHub API --
+
+async function gh(path, options = {}) {
+  const res = await fetch(API + path, {
+    method: options.method || 'GET',
+    cache: 'no-store',
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + state.conn.token,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (res.status === 404 && options.allowMissing) return null;
+  let data = null;
+  try { data = await res.json(); } catch { /* empty body */ }
+  if (!res.ok) {
+    const err = new Error((data && data.message) || ('HTTP ' + res.status));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function encodeBase64(text) {
+  let bin = '';
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function decodeBase64(b64) {
+  const bin = atob(b64.replace(/\s/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+function contentsPath() {
+  const file = state.conn.path.split('/').map(encodeURIComponent).join('/');
+  return '/repos/' + state.conn.repo + '/contents/' + file;
+}
+
+// ----------------------------------------------------------------- config --
+
+function normalize(raw) {
+  const cfg = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+  cfg.default_sync = cfg.default_sync !== false;
+  cfg.include_forks = cfg.include_forks === true;
+  cfg.include_archived = cfg.include_archived !== false;
+  const repos = {};
+  if (cfg.repos && typeof cfg.repos === 'object' && !Array.isArray(cfg.repos)) {
+    for (const [name, entry] of Object.entries(cfg.repos)) {
+      if (entry && typeof entry === 'object') repos[name] = { ...entry };
+    }
+  }
+  cfg.repos = repos;
+  return cfg;
+}
+
+function serialize(cfg) {
+  const out = { ...cfg, repos: {} };
+  for (const name of Object.keys(cfg.repos).sort((a, b) => a.localeCompare(b))) {
+    out.repos[name] = cfg.repos[name];
+  }
+  return JSON.stringify(out, null, 2) + '\n';
+}
+
+const isDirty = () => state.config && serialize(state.config) !== state.saved;
+
+function modeOf(name) {
+  const entry = state.config.repos[name];
+  if (!entry) return 'follow';
+  return entry.sync === false ? 'never' : 'always';
+}
+
+function setMode(name, mode) {
+  const repos = state.config.repos;
+  if (mode === 'follow') delete repos[name];
+  else if (mode === 'never') repos[name] = { sync: false };
+  else repos[name] = { ...(repos[name] || {}), sync: true };
+}
+
+function setTarget(name, target) {
+  const entry = { sync: true };
+  if (target) entry.target = target;
+  state.config.repos[name] = entry;
+}
+
+// Whether a repository ends up syncing, and why.
+function effective(repo) {
+  const mode = modeOf(repo.full_name);
+  if (mode === 'always') return [true, 'Always sync'];
+  if (mode === 'never') return [false, 'Never sync'];
+  const cfg = state.config;
+  if (repo.missing) return [false, 'Follow personal preferences (not found on GitHub)'];
+  if (repo.fork && !cfg.include_forks) return [false, 'Follow personal preferences (forks are off)'];
+  if (repo.archived && !cfg.include_archived) return [false, 'Follow personal preferences (archived are off)'];
+  return [cfg.default_sync, 'Follow personal preferences (' + (cfg.default_sync ? 'on' : 'off') + ')'];
+}
+
+function invalidTargets() {
+  return Object.entries(state.config.repos)
+    .filter(([, e]) => e.target != null && e.target !== '' && !TARGET_RE.test(e.target))
+    .map(([name]) => name);
+}
+
+// Repositories from GitHub plus any configured ones GitHub did not list.
+function allRows() {
+  const known = new Set(state.repos.map(r => r.full_name.toLowerCase()));
+  const extra = Object.keys(state.config.repos)
+    .filter(name => !known.has(name.toLowerCase()))
+    .map(full_name => ({ full_name, missing: true }));
+  return state.repos.concat(extra);
+}
+
+// ---------------------------------------------------------------- actions --
+
+function loadSaved() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+}
+
+function persist(conn) {
+  try {
+    if (conn.remember) localStorage.setItem(STORE_KEY, JSON.stringify(conn));
+    else localStorage.removeItem(STORE_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+async function connect(conn) {
+  state.conn = conn;
+  state.error = '';
+  state.notice = '';
+  state.view = 'loading';
+  render();
+  try {
+    let raw = {};
+    if (conn.demo) {
+      state.login = 'octo';
+      state.repos = DEMO_REPOS;
+      state.sha = null;
+      raw = { owner: 'octo', default_sync: true, repos: { 'octo/simulator': { sync: true }, 'octo/notes': { sync: false } } };
+    } else {
+      const user = await gh('/user');
+      state.login = user.login;
+      const file = await gh(contentsPath(), { allowMissing: true });
+      state.sha = file ? file.sha : null;
+      if (file) {
+        try { raw = JSON.parse(decodeBase64(file.content)); }
+        catch { throw new Error(conn.path + ' in ' + conn.repo + ' is not valid JSON.'); }
+      }
+      const owner = String(raw.owner || user.login).toLowerCase();
+      const repos = [];
+      for (let page = 1; ; page++) {
+        const batch = await gh('/user/repos?affiliation=owner,organization_member&sort=full_name&per_page=100&page=' + page);
+        repos.push(...batch.filter(r => r.owner.login.toLowerCase() === owner));
+        if (batch.length < 100) break;
+      }
+      state.repos = repos.map(r => ({ full_name: r.full_name, private: r.private, fork: r.fork, archived: r.archived }));
+    }
+    const cfg = normalize(raw);
+    if (!cfg.owner) cfg.owner = state.login;
+    // Use GitHub's spelling of each repository name.
+    const canonical = new Map(state.repos.map(r => [r.full_name.toLowerCase(), r.full_name]));
+    for (const name of Object.keys(cfg.repos)) {
+      const real = canonical.get(name.toLowerCase());
+      if (real && real !== name) { cfg.repos[real] = cfg.repos[name]; delete cfg.repos[name]; }
+    }
+    state.config = cfg;
+    state.saved = state.sha || conn.demo ? serialize(normalize(raw.owner ? raw : { ...raw, owner: cfg.owner })) : '';
+    state.query = '';
+    state.page = 0;
+    state.view = 'settings';
+    persist(conn);
+    if (!state.sha && !conn.demo) state.notice = conn.path + ' does not exist yet. Saving will create it.';
+  } catch (err) {
+    state.view = 'connect';
+    state.error = err.status === 401 ? 'GitHub rejected the token.' : err.message;
+  }
+  render();
+}
+
+async function save() {
+  if (state.busy || invalidTargets().length) return;
+  state.busy = true;
+  state.error = '';
+  state.notice = '';
+  render();
+  const text = serialize(state.config);
+  try {
+    if (!state.conn.demo) {
+      const res = await gh(contentsPath(), {
+        method: 'PUT',
+        body: { message: 'Update GHtoGL sync settings', content: encodeBase64(text), ...(state.sha ? { sha: state.sha } : {}) },
+      });
+      state.sha = res.content.sha;
+    }
+    state.saved = text;
+    state.notice = state.conn.demo
+      ? 'Demo mode: nothing was written.'
+      : 'Saved to ' + state.conn.repo + '. The next sync run uses these settings.';
+  } catch (err) {
+    state.error = err.status === 409 || err.status === 422
+      ? 'The settings file changed on GitHub since this page loaded. Reload to pick up the changes, then try again.'
+      : 'Saving failed: ' + err.message;
+  }
+  state.busy = false;
+  render();
+}
+
+function discard() {
+  state.config = normalize(state.saved ? JSON.parse(state.saved) : { owner: state.config.owner });
+  state.error = '';
+  render();
+}
+
+function disconnect(forget) {
+  if (isDirty() && !confirm('Discard unsaved changes?')) return;
+  if (forget) { try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ } }
+  state.view = 'connect';
+  state.conn = null;
+  state.config = null;
+  state.error = '';
+  state.notice = '';
+  render();
+}
+
+// ------------------------------------------------------------------ views --
+
+function connectView() {
+  const saved = loadSaved();
+  const token = h('input', { type: 'password', autocomplete: 'off', value: saved.token || '', placeholder: 'github_pat_...' });
+  const repo = h('input', { type: 'text', value: saved.repo || '', placeholder: 'you/mirror-control', spellcheck: false });
+  const path = h('input', { type: 'text', value: saved.path || 'ghtogl.json', spellcheck: false });
+  const remember = h('input', { type: 'checkbox', checked: !!saved.remember });
+  const submit = () => {
+    const conn = { token: token.value.trim(), repo: repo.value.trim(), path: path.value.trim().replace(/^\/+/, ''), remember: remember.checked };
+    if (!conn.token) { state.error = 'Enter a GitHub token.'; return render(); }
+    if (!REPO_RE.test(conn.repo)) { state.error = 'Settings repository must look like owner/name.'; return render(); }
+    if (!conn.path) { state.error = 'Enter the settings file path.'; return render(); }
+    connect(conn);
+  };
+  const onKey = e => { if (e.key === 'Enter') submit(); };
+  for (const el of [token, repo, path]) el.addEventListener('keydown', onKey);
+
+  return [
+    h('h1', {}, 'GHtoGL'),
+    h('p', { class: 'muted' }, 'Choose which GitHub repositories are mirrored to GitLab'),
+    state.error && h('div', { class: 'notice error', role: 'alert' }, state.error),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Connect to GitHub'),
+      h('p', { class: 'muted small', style: 'margin-top:6px' },
+        'Settings are stored as a JSON file in the repository that runs your mirror workflow. ',
+        'This page talks only to api.github.com; there is no server behind it.'),
+      h('label', { class: 'field' }, h('span', {}, 'GitHub token'), token),
+      h('p', { class: 'muted small', style: 'margin-top:6px' }, 'A fine-grained personal access token with:'),
+      h('ul', { class: 'plain muted small' },
+        h('li', {}, 'Metadata: read, on all repositories (to list them)'),
+        h('li', {}, 'Contents: read and write, on the settings repository')),
+      h('label', { class: 'field' }, h('span', {}, 'Settings repository'), repo),
+      h('label', { class: 'field' }, h('span', {}, 'Settings file'), path),
+      h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:16px' }, remember,
+        h('span', {}, 'Remember on this device (stores the token in this browser)')),
+      h('div', { style: 'display:flex;gap:12px;align-items:center;margin-top:20px;flex-wrap:wrap' },
+        h('button', { class: 'primary', onclick: submit }, 'Connect'),
+        h('button', { class: 'link', onclick: () => connect({ demo: true, repo: 'octo/mirror-control', path: 'ghtogl.json' }) },
+          'Try it with sample data'))),
+  ];
+}
+
+function prefRow(title, text, key) {
+  const input = h('input', {
+    type: 'checkbox', checked: state.config[key], 'aria-label': title,
+    onchange: e => { state.config[key] = e.target.checked; render(); },
+  });
+  return h('div', { class: 'row pref' },
+    h('div', { class: 'info' }, h('div', { class: 'name' }, title), h('div', { class: 'muted small' }, text)),
+    h('label', { class: 'switch' }, input, h('span', {})));
+}
+
+function repoRow(repo) {
+  const name = repo.full_name;
+  const mode = modeOf(name);
+  const [on, label] = effective(repo);
+  const entry = state.config.repos[name] || {};
+  const select = h('select', {
+    'aria-label': 'Sync setting for ' + name,
+    onchange: e => { setMode(name, e.target.value); render(); },
+  }, MODES.map(([value, text]) => h('option', { value, selected: value === mode }, text)));
+
+  let target = null;
+  if (mode === 'always') {
+    const bad = entry.target && !TARGET_RE.test(entry.target);
+    target = h('input', {
+      type: 'text', class: 'target' + (bad ? ' invalid' : ''), value: entry.target || '', spellcheck: false,
+      placeholder: 'GitLab project (default: namespace/' + name.split('/')[1] + ')',
+      'aria-label': 'GitLab project for ' + name,
+      oninput: e => {
+        setTarget(name, e.target.value.trim());
+        e.target.classList.toggle('invalid', !!e.target.value.trim() && !TARGET_RE.test(e.target.value.trim()));
+        renderSaveBar();
+      },
+    });
+  }
+
+  return h('div', { class: 'row' },
+    h('div', { class: 'info' },
+      h('div', { class: 'name' }, name,
+        repo.private && h('span', { class: 'badge' }, 'private'),
+        repo.fork && h('span', { class: 'badge' }, 'fork'),
+        repo.archived && h('span', { class: 'badge' }, 'archived'),
+        repo.missing && h('span', { class: 'badge' }, 'not found')),
+      h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Sync to GitLab: '),
+        h('span', { class: on ? 'state-on' : 'state-off' }, label)),
+      target),
+    select);
+}
+
+function settingsView() {
+  const q = state.query.trim().toLowerCase();
+  const rows = allRows().filter(r => !q || r.full_name.toLowerCase().includes(q));
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  state.page = Math.min(state.page, pages - 1);
+  const shown = rows.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
+  const syncing = allRows().filter(r => effective(r)[0]).length;
+
+  const search = h('input', {
+    type: 'search', id: 'search', placeholder: 'Search repositories', value: state.query,
+    'aria-label': 'Search repositories',
+    oninput: e => {
+      state.query = e.target.value;
+      state.page = 0;
+      render();
+      const el = document.getElementById('search');
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    },
+  });
+
+  return [
+    h('div', { class: 'head' },
+      h('div', {},
+        h('h1', {}, 'Sync settings'),
+        h('p', { class: 'muted' }, 'Choose which GitHub repositories are mirrored to GitLab')),
+      h('button', { onclick: () => disconnect(false) }, state.conn.demo ? 'Exit demo' : 'Disconnect')),
+    h('p', { class: 'muted small', style: 'margin-top:10px' },
+      state.conn.demo ? 'Sample data. ' : 'Signed in as ' + state.login + '. ',
+      'Settings file: ', h('code', {}, state.conn.repo + '/' + state.conn.path)),
+    state.error && h('div', { class: 'notice error', role: 'alert' }, state.error),
+    state.notice && h('div', { class: 'notice', role: 'status' }, state.notice),
+
+    h('div', { class: 'section' },
+      h('div', { class: 'section-head' },
+        h('h2', {}, 'Repositories'),
+        h('span', { class: 'muted small' }, syncing + ' of ' + allRows().length + ' syncing')),
+      search,
+      shown.length
+        ? shown.map(repoRow)
+        : h('div', { class: 'empty muted' }, q ? 'No repositories match "' + state.query + '".' : 'No repositories found for ' + state.config.owner + '.'),
+      h('div', { class: 'pager' },
+        pages > 1 && h('span', { class: 'muted small' }, 'Page ' + (state.page + 1) + ' of ' + pages),
+        h('button', { disabled: state.page === 0, onclick: () => { state.page--; render(); } }, 'Previous'),
+        h('button', { disabled: state.page >= pages - 1, onclick: () => { state.page++; render(); } }, 'Next'))),
+
+    h('div', { class: 'section' },
+      h('div', { class: 'section-head' }, h('h2', {}, 'Personal preferences')),
+      prefRow('Automatic sync',
+        'Applies to repositories set to "Follow personal preferences". A repository\'s own setting takes priority.',
+        'default_sync'),
+      prefRow('Include forks', 'Let forks follow your personal preference. When off, a fork syncs only if set to "Always sync".', 'include_forks'),
+      prefRow('Include archived repositories', 'Let archived repositories follow your personal preference.', 'include_archived')),
+
+    h('div', { id: 'savebar-slot' }),
+  ];
+}
+
+function renderSaveBar() {
+  const slot = document.getElementById('savebar-slot');
+  if (!slot) return;
+  slot.replaceChildren();
+  if (!isDirty()) return;
+  const bad = invalidTargets();
+  slot.append(h('div', { class: 'savebar', role: 'region', 'aria-label': 'Unsaved changes' },
+    h('span', { class: bad.length ? '' : 'muted' , style: bad.length ? 'color:var(--danger)' : '' },
+      bad.length ? 'GitLab project must look like namespace/project: ' + bad.join(', ') : 'You have unsaved changes'),
+    h('div', { class: 'actions' },
+      h('button', { disabled: state.busy, onclick: discard }, 'Discard'),
+      h('button', { class: 'primary', disabled: state.busy || bad.length > 0, onclick: save },
+        state.busy ? 'Saving...' : 'Save'))));
+}
+
+function render() {
+  let view;
+  if (state.view === 'loading') view = [h('h1', {}, 'GHtoGL'), h('p', { class: 'muted', role: 'status' }, 'Loading repositories...')];
+  else if (state.view === 'settings') view = settingsView();
+  else view = connectView();
+  app.replaceChildren(...view.flat().filter(Boolean));
+  renderSaveBar();
+}
+
+window.addEventListener('beforeunload', e => { if (isDirty()) e.preventDefault(); });
+
+if (new URLSearchParams(location.search).has('demo')) {
+  connect({ demo: true, repo: 'octo/mirror-control', path: 'ghtogl.json' });
+} else {
+  render();
+}
+</script>
+</body>
+</html>

@@ -131,6 +131,10 @@ check "invalid source is rejected" run_fails REPOS='not a repo'
 check "duplicate entry is rejected" run_fails REPOS=$'o/one\nO/One'
 check "missing namespace is rejected" run_fails REPOS=o/one GITLAB_NAMESPACE=
 check "bad boolean is rejected" run_fails REPOS=o/one PRUNE=maybe
+check "comma in a comment is not a separator" \
+  run REPOS=$'# a note, with a comma\no/one # always sync, to ns/one'
+run REPOS_FILE="$ROOT/examples/repos.txt" || true # its repositories do not exist
+check "shipped example repos.txt parses" out_has "your-user/website -> your-group/sites/website"
 
 echo "# several repositories"
 make_source o/two
@@ -186,6 +190,37 @@ check "listed repository syncs despite default off" same_refs "$GH/o/four.git" "
 check "unlisted repository is skipped" test ! -e "$GL/ns/three.git"
 check "archived repository can be left out" bash -c "! grep -q o/old '$T/out'"
 check "default-off skip is reported" out_has "skipped: o/fork (default is off)"
+
+echo "# JSON config file"
+rm -rf "$GL/ns/three.git" "$GL/ns/four.git" "$GL/ns/old.git" "$GL/ns/fork.git"
+make_target grp/custom
+cat > "$T/ghtogl.json" <<'JSON'
+{
+  "owner": "o",
+  "default_sync": false,
+  "include_forks": true,
+  "include_archived": true,
+  "repos": {
+    "o/three": {"sync": true},
+    "o/four": {"sync": true, "target": "grp/custom"},
+    "o/fork": {"sync": false}
+  }
+}
+JSON
+check "config file run succeeds" run PATH="$STUB_PATH" \
+  CONFIG_FILE="$T/ghtogl.json" MANAGE_GITLAB=true DEFAULT_SYNC=true
+check "config: always-sync repository syncs" same_refs "$GH/o/three.git" "$GL/ns/three.git"
+check "config: target is used" same_refs "$GH/o/four.git" "$GL/grp/custom.git"
+check "config: never-sync repository is excluded" out_has "skipped: o/fork (excluded)"
+check "config: default_sync false beats the input" out_has "skipped: o/old (default is off)"
+check "config: owner enables discovery" out_has "discovered 4 repositories owned by o"
+echo '{"owner": "o", "default_sync": true}' > "$T/ghtogl.json"
+check "config: default on syncs unlisted" run PATH="$STUB_PATH" \
+  CONFIG_FILE="$T/ghtogl.json" MANAGE_GITLAB=true DEFAULT_SYNC=false
+check "config: unlisted repository synced" same_refs "$GH/o/old.git" "$GL/ns/old.git"
+echo '[1, 2' > "$T/bad.json"
+check "config: invalid JSON is rejected" run_fails CONFIG_FILE="$T/bad.json"
+rm -rf "$GL/ns/three.git"
 
 check "dry run does not create projects" run PATH="$STUB_PATH" \
   REPOS=o/three MANAGE_GITLAB=true DRY_RUN=true

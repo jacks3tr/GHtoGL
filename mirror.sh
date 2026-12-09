@@ -22,6 +22,36 @@ trim() {
   printf '%s' "$s"
 }
 
+# ------------------------------------------------------------- config file --
+# A JSON file, normally written by the settings page (docs/index.html). Values
+# it contains take priority over the matching environment variables.
+
+if [[ -n ${CONFIG_FILE:-} ]]; then
+  [[ -f $CONFIG_FILE ]] || die "CONFIG_FILE '$CONFIG_FILE' not found"
+  command -v jq >/dev/null || die "CONFIG_FILE needs jq"
+  cfg() { jq -r "$1" "$CONFIG_FILE" | tr -d '\r'; }
+  jq -e 'type == "object"' "$CONFIG_FILE" >/dev/null 2>&1 \
+    || die "CONFIG_FILE '$CONFIG_FILE' is not a JSON object"
+
+  v=$(cfg 'if .default_sync == null then empty else .default_sync end')
+  DEFAULT_SYNC=${v:-${DEFAULT_SYNC:-}}
+  v=$(cfg 'if .include_forks == null then empty else .include_forks end')
+  INCLUDE_FORKS=${v:-${INCLUDE_FORKS:-}}
+  v=$(cfg 'if .include_archived == null then empty else .include_archived end')
+  INCLUDE_ARCHIVED=${v:-${INCLUDE_ARCHIVED:-}}
+  v=$(cfg '.owner // empty')
+  DISCOVER_OWNER=${v:-${DISCOVER_OWNER:-}}
+
+  # "owner/repo": {"sync": false}            -> never sync
+  # "owner/repo": {"sync": true}             -> always sync
+  # "owner/repo": {"target": "ns/project"}   -> always sync, to that project
+  v=$(cfg '(.repos // {}) | to_entries[]
+    | if .value.sync == false then "!\(.key)"
+      elif (.value.target // "") != "" then "\(.key) = \(.value.target)"
+      else .key end')
+  REPOS=${REPOS:-}$'\n'$v
+fi
+
 # ---------------------------------------------------------------- settings --
 
 GITHUB_URL=${GITHUB_SERVER_URL:-https://github.com}
@@ -55,7 +85,7 @@ include_forks=0;    if is_true "${INCLUDE_FORKS:-false}";   then include_forks=1
 include_archived=0; if is_true "${INCLUDE_ARCHIVED:-true}"; then include_archived=1; fi
 
 [[ -n ${REPOS//[[:space:]]/} || -n $DISCOVER_OWNER ]] \
-  || die "no repositories given: set REPOS, REPOS_FILE or DISCOVER_OWNER"
+  || die "no repositories given: set REPOS, REPOS_FILE, CONFIG_FILE or DISCOVER_OWNER"
 [[ $GITHUB_URL != "$GITLAB_URL" ]] || die "GitHub and GitLab URLs are identical"
 case $GITLAB_VISIBILITY in
   private|internal|public) ;;
@@ -281,8 +311,15 @@ ok=()
 failed=()
 skipped=()
 
+# Comments go before commas are split, so a comma inside a comment is not a
+# separator.
+entries=''
 while IFS= read -r line; do
   line=${line%%#*}
+  entries+=${line//,/$'\n'}$'\n'
+done <<<"$REPOS"
+
+while IFS= read -r line; do
   line=$(trim "$line")
   [[ -n $line ]] || continue
 
@@ -313,7 +350,7 @@ while IFS= read -r line; do
   fi
   target[$key]=$dst
   sources+=("$src")
-done <<<"${REPOS//,/$'\n'}"
+done <<<"$entries"
 
 if [[ -n $DISCOVER_OWNER ]]; then
   discovered=$(discover_repos) || die "repository discovery failed"

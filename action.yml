@@ -32,6 +32,13 @@ inputs:
     description: Path to a file with the same format as "repos" (needs a checkout step first).
     required: false
     default: ''
+  config-file:
+    description: >
+      Path to the JSON settings file written by the settings page (needs a
+      checkout step first). Its values take priority over default-sync,
+      include-forks, include-archived and discover-owner.
+    required: false
+    default: ''
   discover-owner:
     description: GitHub user or organisation whose repositories are discovered automatically.
     required: false
@@ -86,6 +93,7 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         REPOS: ${{ inputs.repos }}
         REPOS_FILE: ${{ inputs.repos-file }}
+        CONFIG_FILE: ${{ inputs.config-file }}
         DISCOVER_OWNER: ${{ inputs.discover-owner }}
         DEFAULT_SYNC: ${{ inputs.default-sync }}
         INCLUDE_FORKS: ${{ inputs.include-forks }}

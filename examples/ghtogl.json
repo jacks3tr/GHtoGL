@@ -1,0 +1,18 @@
+{
+  "owner": "your-github-user-or-org",
+  "default_sync": true,
+  "include_forks": false,
+  "include_archived": true,
+  "repos": {
+    "your-user/important-project": {
+      "sync": true
+    },
+    "your-user/scratchpad": {
+      "sync": false
+    },
+    "your-user/website": {
+      "sync": true,
+      "target": "your-group/sites/website"
+    }
+  }
+}

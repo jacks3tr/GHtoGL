@@ -1,6 +1,9 @@
 # Copy to .github/workflows/mirror-gitlab.yml in ONE repository (a private
-# "mirror-control" repository works well), together with repos.txt.
-# Discovers every repository you own and mirrors them on a schedule.
+# "mirror-control" repository works well). Discovers every repository you own
+# and mirrors them on a schedule.
+#
+# Which repositories sync is read from ghtogl.json in the same repository.
+# Manage that file with the settings page: https://jacks3tr.github.io/GHtoGL/
 name: Mirror all repositories to GitLab
 
 on:
@@ -33,12 +36,9 @@ jobs:
           # GitHub token that can read all your repositories.
           github-token: ${{ secrets.GH_MIRROR_TOKEN }}
 
-          discover-owner: your-github-user-or-org
-          # Personal preference: what happens to repositories that are not
-          # listed in repos.txt. true = sync them, false = leave them alone.
-          default-sync: true
-          # Per-repository overrides.
-          repos-file: repos.txt
+          # Written by the settings page: owner, personal preferences and
+          # per-repository settings.
+          config-file: ghtogl.json
 
           manage-gitlab: true
           dry-run: ${{ inputs.dry-run || false }}

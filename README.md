@@ -10,6 +10,7 @@ GitLab is the backup.
 - One repository or all of them, from a single workflow
 - Auto-discovers your repositories; choose per repository whether it syncs,
   with a default for everything else
+- A settings page to manage it all, with no server to run
 - Propagates force-pushes and branch/tag deletions
 - Can create missing GitLab projects for you
 - Tokens never appear in URLs, process arguments or git config
@@ -59,44 +60,75 @@ protected branch in GitLab (Settings → Repository → Protected branches) or u
 One workflow in one repository mirrors everything, on a schedule. Nothing has
 to be added to the repositories being mirrored.
 
-1. GitLab token with the `api` scope → secret `GITLAB_TOKEN`.
-2. GitHub token that can read your repositories → secret `GH_MIRROR_TOKEN`.
+1. Pick a repository to hold the workflow and your settings (a private
+   `mirror-control` repository works well).
+2. GitLab token with the `api` scope → secret `GITLAB_TOKEN`.
+3. GitHub token that can read your repositories → secret `GH_MIRROR_TOKEN`.
    A fine-grained token with read-only **Contents** and **Metadata** on all
    repositories is enough.
-3. Copy [examples/all-repos.yml](examples/all-repos.yml) to
-   `.github/workflows/mirror-gitlab.yml` and
-   [examples/repos.txt](examples/repos.txt) next to it at the repository root.
+4. Copy [examples/all-repos.yml](examples/all-repos.yml) to
+   `.github/workflows/mirror-gitlab.yml` and set `gitlab-namespace`.
+5. Open the settings page, choose what syncs and save.
 
-### Choosing what syncs
+### Settings page
 
-Every discovered repository is in one of three states:
+**<https://jacks3tr.github.io/GHtoGL/>** ([try it with sample data](https://jacks3tr.github.io/GHtoGL/?demo))
 
-| State | How to set it | Result |
-| --- | --- | --- |
-| Follow default | not listed in `repos.txt` | synced if `default-sync: true`, skipped if `false` |
-| Always sync | `owner/repo` | synced, whatever the default is |
-| Never sync | `!owner/repo` | skipped, whatever the default is |
+The page lists your repositories and lets you set each one to:
 
-`default-sync` is your personal preference; a line in `repos.txt` always wins.
+| Setting | Result |
+| --- | --- |
+| Follow personal preferences | synced if **Automatic sync** is on, skipped if it is off |
+| Always sync | synced, whatever your personal preference is |
+| Never sync | skipped, whatever your personal preference is |
 
-```text
-# repos.txt
-me/important-project                 # always sync
-me/website = my-group/sites/website  # always sync, to a specific GitLab project
-!me/scratchpad                       # never sync
+Under **Personal preferences** you choose whether repositories sync
+automatically by default and whether forks and archived repositories are
+included. A repository's own setting always takes priority. An "Always sync"
+repository can also be sent to a specific GitLab project instead of
+`gitlab-namespace/<name>`.
+
+So "sync everything except a few" is Automatic sync on plus a few "Never
+sync", and "sync only what I pick" is Automatic sync off plus a few "Always
+sync". New repositories are picked up on the next run.
+
+Saving commits the settings as `ghtogl.json` in your control repository, where
+the workflow reads them through `config-file`. The page is a single static
+file ([docs/index.html](docs/index.html)) with no server behind it: it talks
+only to `api.github.com`, using a token you paste in. That token needs
+**Metadata: read** on all repositories and **Contents: read and write** on the
+control repository; it stays in your browser, and is only stored if you tick
+"Remember on this device". You can also open `docs/index.html` straight from a
+clone instead of using the hosted copy.
+
+### Without the page
+
+`ghtogl.json` is plain JSON ([example](examples/ghtogl.json)) and can be edited
+by hand:
+
+```json
+{
+  "owner": "me",
+  "default_sync": true,
+  "include_forks": false,
+  "include_archived": true,
+  "repos": {
+    "me/important-project": { "sync": true },
+    "me/website": { "sync": true, "target": "my-group/sites/website" },
+    "me/scratchpad": { "sync": false }
+  }
+}
 ```
 
-So "sync everything except a few" is `default-sync: true` plus some `!` lines,
-and "sync only what I pick" is `default-sync: false` plus a list of names.
-New repositories are picked up automatically on the next run.
+The same choices can be made with action inputs alone: `discover-owner`,
+`default-sync`, and a `repos` list or `repos-file`
+([example](examples/repos.txt)) where `owner/repo` means always sync,
+`owner/repo = namespace/project` sets a target and `!owner/repo` means never
+sync.
 
-Forks are left out of discovery unless `include-forks: true`; archived
-repositories are included unless `include-archived: false`. Empty repositories
-are skipped. Each run ends with a summary table of what was mirrored, skipped
-and failed.
-
-Use the manual trigger with **dry-run** ticked to preview a change to your
-settings before it touches GitLab.
+Empty repositories are skipped. Each run ends with a summary table of what was
+mirrored, skipped and failed. Use the manual trigger with **dry-run** ticked to
+preview a settings change before it touches GitLab.
 
 ## Inputs
 
@@ -108,6 +140,7 @@ settings before it touches GitLab.
 | `github-token` | workflow token | Read access to GitHub. The workflow token only covers the current repository. |
 | `repos` | current repository | Per-repository settings, one per line (same format as `repos.txt`). |
 | `repos-file` | | File with per-repository settings. Needs `actions/checkout` first. |
+| `config-file` | | JSON settings file written by the settings page. Needs `actions/checkout` first. Its values win over the four inputs below. |
 | `discover-owner` | | GitHub user or organisation to discover repositories from. |
 | `default-sync` | `true` | Whether unlisted discovered repositories sync. |
 | `include-forks` | `false` | Include forks in discovery. |
