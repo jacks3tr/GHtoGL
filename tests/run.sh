@@ -62,6 +62,7 @@ run() {
 }
 run_fails() { ! run "$@"; }
 out_has() { grep -qF -- "$1" "$T/out"; }
+count_matches() { [[ $(grep -c -- "$1" "$2") -eq $3 ]]; }
 
 # ----------------------------------------------------------- stub curl ----
 mkdir -p "$T/bin"
@@ -286,7 +287,7 @@ check "discovery stops on partial page and caches namespaces" run PATH="$STUB_PA
   DISCOVER_OWNER=o MANAGE_GITLAB=true REPOS='!o/four'
 check "no wasted page=2 discovery call" bash -c "! grep -q 'page=2' '$T/curl.log'"
 check "namespace lookup is cached across created projects" \
-  bash -c '[[ $(grep -c "/api/v4/namespaces/ns$" "$1") -eq 1 ]]' _ "$T/curl.log"
+  count_matches '/api/v4/namespaces/ns$' "$T/curl.log" 1
 
 echo
 echo "$pass passed, $fail failed"
