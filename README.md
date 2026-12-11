@@ -14,7 +14,7 @@ GitLab is the backup.
 - Propagates force-pushes and branch/tag deletions
 - Can create missing GitLab projects for you
 - Tokens never appear in URLs, process arguments or git config
-- Works with self-hosted GitLab and GitHub Enterprise Server
+- Works with self-hosted GitLab and GitHub Enterprise Server (Action and `mirror.sh`)
 
 It mirrors Git data only: not issues, pull requests, releases, wikis or
 Actions secrets.
@@ -32,7 +32,7 @@ Everything is done from one page, with no files to edit and no terminal.
 
 Set up creates a private `mirror-control` repository on your GitHub account,
 stores both tokens in it as encrypted secrets, and adds a workflow that
-mirrors your chosen repositories to GitLab every hour. Nothing syncs until you
+mirrors your chosen repositories to GitLab every 6 hours. Nothing syncs until you
 choose it. Come back to the page any time to change what syncs, run a sync, or
 see whether the last one worked.
 
@@ -105,18 +105,20 @@ tokens go only to `api.github.com` and to your GitLab instance.
 
 - The **GitHub token** is a fine-grained personal access token for all
   repositories with read and write access to Contents, Workflows, Secrets,
-  Actions and Administration. The page uses it to create `mirror-control`,
+  Actions and Administration (note: Administration write includes repository
+  settings and deletion). The page uses it to create `mirror-control`,
   write the workflow and settings, store the secrets and start a sync. It is
   also stored as the `GH_MIRROR_TOKEN` secret, which the workflow uses to read
   your repositories.
 - The **GitLab token** is a legacy token with the `api` scope, stored as the
   `GITLAB_TOKEN` secret.
-- "Keep me signed in on this device" stores the GitHub token in this browser.
-  Untick it on a shared computer.
+- "Keep me signed in on this device" is off by default. Ticking it stores the
+  GitHub token in browser `localStorage` for this origin — leave it unticked on
+  a shared computer, or self-host `docs/` on your own domain.
 
 This is a broad GitHub token, chosen so that setup is one step. If you prefer
-least privilege, set things up by hand as described below and give the
-workflow a separate read-only token.
+least privilege, set things up by hand as described below, give the workflow a
+separate read-only `Contents` token, and pin `uses: jacks3tr/GHtoGL@<commit-sha>`.
 
 Secrets are encrypted in the browser with the vendored
 [tweetnacl](https://github.com/dchest/tweetnacl-js) and
@@ -159,8 +161,8 @@ The same choices can be made with action inputs alone: `discover-owner`,
 `owner/repo = namespace/project` sets a target and `!owner/repo` means never
 sync.
 
-Empty repositories are skipped. Each run ends with a summary table of what was
-mirrored, skipped and failed. Use the manual trigger with **dry-run** ticked to
+Empty and unchanged repositories are skipped. Each run ends with a summary table of what was
+mirrored, up to date, skipped and failed. Use the manual trigger with **dry-run** ticked to
 preview a settings change before it touches GitLab.
 
 ## Inputs
@@ -210,20 +212,35 @@ The **Generate token** button offers two kinds:
 - **Scheduled workflows pause** after 60 days without activity in the
   repository that holds the workflow. GitHub emails you; re-enable it from the
   Actions tab.
+- **GitHub Actions minutes.** Private repositories draw from GitHub's monthly
+  allowance (2,000 free minutes/month on GitHub Free), and every job is billed
+  in whole-minute increments. Unchanged repositories are skipped before fetching,
+  and the default 6-hour schedule uses ~122 minutes/month. Change the cron
+  expression to daily (~30 minutes/month) if you want even lower usage, or use
+  a public control repository (unlimited minutes) if you do not mind repository
+  names in `ghtogl.json` being public.
+- **Token expiration.** GitHub fine-grained tokens default to 30 days and GitLab
+  caps personal access tokens at 1 year. Refresh them with **Update tokens** on
+  the settings page (or in repository secrets) before they expire.
+- **Repository names like `.github`.** GitLab rejects project paths starting or
+  ending with `.`, `-` or `_`. Exclude those repositories or map them to an
+  explicit GitLab target (for example `me/.github = me/dot-github`).
 - **Git LFS.** GitLab rejects pushes that reference missing LFS objects, so
   repositories using LFS need `lfs: true`.
 
 ## Running it elsewhere
 
 `mirror.sh` is a plain Bash script configured by environment variables (the
-input names in upper case with underscores, e.g. `GITLAB_NAMESPACE`, `REPOS`,
-`DEFAULT_SYNC`), so it also runs from cron or any other CI:
+input names in upper case with underscores, except `visibility` which is
+`GITLAB_VISIBILITY` — e.g. `GITLAB_NAMESPACE`, `REPOS`, `DEFAULT_SYNC`), so it
+also runs from cron or any other CI:
 
 ```bash
 GITLAB_TOKEN=... GITHUB_TOKEN=... GITLAB_NAMESPACE=me REPOS=me/project bash mirror.sh
 ```
 
-It needs `git` and `base64`, plus `curl` and `jq` for discovery or `manage-gitlab`.
+It needs Bash 4+, Git 2.31+ and `base64`, plus `curl` and `jq` for discovery,
+`config-file` or `manage-gitlab`.
 
 ## Development
 
