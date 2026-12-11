@@ -4,8 +4,31 @@
 # see README.md for the full list.
 set -euo pipefail
 
+if ((BASH_VERSINFO[0] < 4)); then
+  printf 'error: Bash 4 or newer is required (found %s)\n' "$BASH_VERSION" >&2
+  exit 1
+fi
+
 log() { printf '%s\n' "$*" >&2; }
 die() { log "error: $*"; exit 1; }
+
+is_http() {
+  [[ $1 == http://* || $1 == https://* ]]
+}
+
+has_dot_segment() {
+  case "/$1/" in
+    */./*|*/../*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+sanitize_token() {
+  local name=$1 val=${!1:-}
+  while [[ $val == *$'\r' || $val == *$'\n' ]]; do val=${val%?}; done
+  if [[ $val == *[$'\r\n']* ]]; then die "$name contains a newline"; fi
+  printf -v "$name" '%s' "$val"
+}
 
 is_true() {
   case "${1,,}" in
@@ -84,6 +107,9 @@ default_sync=0;     if is_true "${DEFAULT_SYNC:-true}";     then default_sync=1;
 include_forks=0;    if is_true "${INCLUDE_FORKS:-false}";   then include_forks=1;    fi
 include_archived=0; if is_true "${INCLUDE_ARCHIVED:-true}"; then include_archived=1; fi
 
+sanitize_token GITLAB_TOKEN
+sanitize_token GITHUB_TOKEN
+
 [[ -n ${REPOS//[[:space:]]/} || -n $DISCOVER_OWNER ]] \
   || die "no repositories given: set REPOS, REPOS_FILE, CONFIG_FILE or DISCOVER_OWNER"
 [[ $GITHUB_URL != "$GITLAB_URL" ]] || die "GitHub and GitLab URLs are identical"
@@ -91,15 +117,21 @@ case $GITLAB_VISIBILITY in
   private|internal|public) ;;
   *) die "GITLAB_VISIBILITY must be private, internal or public" ;;
 esac
-if [[ $GITLAB_URL == http* && -z ${GITLAB_TOKEN:-} ]]; then
+if is_http "$GITLAB_URL" && [[ -z $GITLAB_TOKEN ]]; then
   die "GITLAB_TOKEN is not set"
+fi
+if [[ $GITLAB_URL == http://* ]]; then
+  log "warning: GITLAB_URL uses plain HTTP; tokens will be sent unencrypted"
+fi
+if [[ $GITHUB_URL == http://* ]]; then
+  log "warning: GITHUB_URL uses plain HTTP; tokens will be sent unencrypted"
 fi
 command -v git >/dev/null || die "git is required"
 if ((manage)) || [[ -n $DISCOVER_OWNER ]]; then
   command -v curl >/dev/null || die "MANAGE_GITLAB and DISCOVER_OWNER need curl"
   command -v jq >/dev/null || die "MANAGE_GITLAB and DISCOVER_OWNER need jq"
 fi
-if [[ -n $DISCOVER_OWNER && -z ${GITHUB_TOKEN:-} ]]; then
+if [[ -n $DISCOVER_OWNER && -z $GITHUB_TOKEN ]]; then
   die "DISCOVER_OWNER needs GITHUB_TOKEN (a token that can list the owner's repositories)"
 fi
 if ((lfs)); then
@@ -108,6 +140,8 @@ fi
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # -------------------------------------------------------------------- auth --
 # Tokens are handed to git through GIT_CONFIG_* environment variables, so they
@@ -126,10 +160,10 @@ basic_auth() {
   printf 'Authorization: Basic %s' "$(printf '%s:%s' "$1" "$2" | base64 | tr -d '\r\n')"
 }
 
-if [[ $GITHUB_URL == http* && -n ${GITHUB_TOKEN:-} ]]; then
+if is_http "$GITHUB_URL" && [[ -n $GITHUB_TOKEN ]]; then
   add_git_config "http.$GITHUB_URL/.extraheader" "$(basic_auth x-access-token "$GITHUB_TOKEN")"
 fi
-if [[ $GITLAB_URL == http* ]]; then
+if is_http "$GITLAB_URL"; then
   add_git_config "http.$GITLAB_URL/.extraheader" "$(basic_auth oauth2 "$GITLAB_TOKEN")"
 fi
 
@@ -150,7 +184,7 @@ API_BODY=
 http() {
   local method=$1 header=$2 url=$3 out
   shift 3
-  out=$(curl -sS -X "$method" -H @"$header" -w '\n%{http_code}' "$@" "$url") || return 1
+  out=$(curl -sS --connect-timeout 15 --max-time 60 -X "$method" -H @"$header" -w '\n%{http_code}' "$@" "$url") || return 1
   API_STATUS=${out##*$'\n'}
   API_BODY=${out%$'\n'*}
 }
@@ -169,7 +203,7 @@ api_error() {
 # Prints the full name of every repository owned by DISCOVER_OWNER that the
 # GitHub token can see, one per line.
 discover_repos() {
-  local page=1 owner=${DISCOVER_OWNER,,} names
+  local page=1 owner=${DISCOVER_OWNER,,} count names
   while :; do
     http GET "$GITHUB_HEADER" \
       "$GITHUB_API/user/repos?affiliation=owner,organization_member&per_page=100&page=$page" \
@@ -178,24 +212,35 @@ discover_repos() {
       log "GitHub API: listing repositories failed (HTTP $API_STATUS): ${API_BODY:0:300}"
       return 1
     fi
-    [[ $(jq 'length' <<<"$API_BODY" | tr -d '\r') != 0 ]] || break
+    count=$(jq 'length' <<<"$API_BODY" | tr -d '\r') || return 1
+    ((count > 0)) || break
     names=$(jq -r --arg o "$owner" --argjson forks "$include_forks" --argjson arch "$include_archived" '
       .[] | select((.owner.login | ascii_downcase) == $o)
           | select($forks == 1 or (.fork | not))
           | select($arch == 1 or (.archived | not))
           | .full_name' <<<"$API_BODY" | tr -d '\r') || return 1
     [[ -z $names ]] || printf '%s\n' "$names"
+    ((count == 100)) || break
     page=$((page + 1))
   done
 }
 
+declare -A ns_cache=()
+PROJECT_DEFAULT_BRANCH=''
+PROJECT_CREATED=0
+
 # Returns 0 if the project exists (creating it if needed), 2 if it would be
-# created but this is a dry run, 1 on error.
+# created but this is a dry run, 1 on error. Sets PROJECT_DEFAULT_BRANCH and
+# PROJECT_CREATED.
 ensure_project() {
-  local dst=$1 enc=$2 ns=${1%/*} name=${1##*/} ns_id
+  local dst=$1 enc=$2 ns=${1%/*} name=${1##*/} ns_id ns_key
+  PROJECT_DEFAULT_BRANCH=''
+  PROJECT_CREATED=0
   api GET "/projects/$enc" || return 1
   case $API_STATUS in
-    200) return 0 ;;
+    200)
+      PROJECT_DEFAULT_BRANCH=$(jq -r '.default_branch // empty' <<<"$API_BODY" | tr -d '\r')
+      return 0 ;;
     404) ;;
     *) api_error "project lookup"; return 1 ;;
   esac
@@ -203,15 +248,21 @@ ensure_project() {
     log "  dry run: would create GitLab project $dst ($GITLAB_VISIBILITY)"
     return 2
   fi
-  api GET "/namespaces/${ns//\//%2F}" || return 1
-  if [[ $API_STATUS != 200 ]]; then api_error "namespace lookup for '$ns'"; return 1; fi
-  ns_id=$(jq -r '.id' <<<"$API_BODY" | tr -d '\r')
+  ns_key=${ns,,}
+  ns_id=${ns_cache[$ns_key]:-}
+  if [[ -z $ns_id ]]; then
+    api GET "/namespaces/${ns//\//%2F}" || return 1
+    if [[ $API_STATUS != 200 ]]; then api_error "namespace lookup for '$ns'"; return 1; fi
+    ns_id=$(jq -r '.id' <<<"$API_BODY" | tr -d '\r')
+    ns_cache[$ns_key]=$ns_id
+  fi
   api POST /projects \
     --data-urlencode "name=$name" \
     --data-urlencode "path=$name" \
     --data-urlencode "namespace_id=$ns_id" \
     --data-urlencode "visibility=$GITLAB_VISIBILITY" || return 1
   if [[ $API_STATUS != 201 ]]; then api_error "project creation"; return 1; fi
+  PROJECT_CREATED=1
   log "  created GitLab project $dst ($GITLAB_VISIBILITY)"
 }
 
@@ -243,15 +294,72 @@ set_default_branch() {
 
 # ------------------------------------------------------------------ mirror --
 
-# Returns 0 on success, 3 if the source is empty and was skipped, 1 on error.
+LS_HEAD=''
+LS_REFS=''
+
+# Parses `git ls-remote --symref URL HEAD refs/heads/* refs/tags/*` output into
+# LS_HEAD (default branch name without refs/heads/) and LS_REFS (branch/tag lines).
+parse_ls_remote() {
+  local raw=${1//$'\r'/} line ref
+  LS_HEAD=''
+  LS_REFS=''
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    if [[ $line == 'ref: refs/heads/'* ]]; then
+      ref=${line#'ref: refs/heads/'}
+      LS_HEAD=${ref%%$'\t'*}
+    elif [[ $line == *$'\trefs/heads/'* || $line == *$'\trefs/tags/'* ]]; then
+      LS_REFS+="$line"$'\n'
+    fi
+  done <<<"$raw"
+}
+
+refs_in_sync() {
+  local src_refs=$1 src_head=$2 dst_refs=$3 dst_head=$4
+  if ((manage)) && [[ -n $src_head && $src_head != "$dst_head" ]]; then
+    return 1
+  fi
+  if ((prune)); then
+    [[ $(printf '%s' "$src_refs" | LC_ALL=C sort) == "$(printf '%s' "$dst_refs" | LC_ALL=C sort)" ]]
+    return
+  fi
+  # When prune is off, GitLab may keep extra deleted branches/tags; we are in
+  # sync as long as every source ref already exists identically on GitLab.
+  [[ -z $(LC_ALL=C comm -23 <(printf '%s' "$src_refs" | LC_ALL=C sort) <(printf '%s' "$dst_refs" | LC_ALL=C sort)) ]]
+}
+
+# Returns 0 if mirrored, 2 if already up to date, 3 if source is empty, 1 on error.
 mirror_one() {
   local src=$1 dst=$2 dir=$3
   local src_url="$GITHUB_URL/$src.git" dst_url="$GITLAB_URL/$dst.git"
-  local enc=${dst//\//%2F} plus='' head rc
+  local enc=${dst//\//%2F} plus='' rc need_default=0
+  local src_raw src_head src_refs dst_raw dst_head dst_refs dst_ok=1
   local -a push=(git -C "$dir" push)
 
   if ((force)); then plus='+'; fi
   if ((dry_run)); then push+=(--dry-run); fi
+
+  # Compare remote refs before fetching anything so unchanged repositories do
+  # not burn bandwidth or runner minutes.
+  src_raw=$(git ls-remote --symref "$src_url" HEAD 'refs/heads/*' 'refs/tags/*') \
+    || { log "  fetch from GitHub failed"; return 1; }
+  parse_ls_remote "$src_raw"
+  src_head=$LS_HEAD
+  src_refs=$LS_REFS
+  if [[ $src_refs != *$'\trefs/heads/'* ]]; then
+    log "  source has no branches; skipping (pruning would empty the GitLab project)"
+    return 3
+  fi
+
+  dst_raw=$(git ls-remote --symref "$dst_url" HEAD 'refs/heads/*' 'refs/tags/*' 2>/dev/null) || dst_ok=0
+  if ((dst_ok)); then
+    parse_ls_remote "$dst_raw"
+    dst_head=$LS_HEAD
+    dst_refs=$LS_REFS
+    if refs_in_sync "$src_refs" "$src_head" "$dst_refs" "$dst_head"; then
+      return 2
+    fi
+  fi
 
   git -c init.defaultBranch=main init -q --bare "$dir" || return 1
   git -C "$dir" remote add github "$src_url" || return 1
@@ -260,10 +368,6 @@ mirror_one() {
   git -C "$dir" fetch -q --no-tags github \
     '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' \
     || { log "  fetch from GitHub failed"; return 1; }
-  if [[ -z $(git -C "$dir" for-each-ref --count=1 refs/heads) ]]; then
-    log "  source has no branches; skipping (pruning would empty the GitLab project)"
-    return 3
-  fi
   if ((lfs)); then
     git -C "$dir" lfs fetch --all github || { log "  LFS fetch failed"; return 1; }
   fi
@@ -274,24 +378,27 @@ mirror_one() {
     if ((rc == 2)); then return 0; fi
     if ((rc != 0)); then return 1; fi
     unprotect_branches "$enc" || return 1
+    if [[ -n $src_head && $PROJECT_DEFAULT_BRANCH != "$src_head" ]]; then
+      need_default=1
+    fi
   fi
 
   if ((lfs && !dry_run)); then
     git -C "$dir" lfs push --all gitlab || { log "  LFS push failed"; return 1; }
   fi
 
-  if ((manage)); then
-    # Push first, then align the default branch, then prune: GitLab refuses to
-    # delete its default branch, so a renamed default must be switched before
-    # the old name can be removed.
-    "${push[@]}" gitlab "${plus}refs/heads/*:refs/heads/*" "${plus}refs/tags/*:refs/tags/*" \
-      || { log "  push to GitLab failed"; return 1; }
-    head=$(git -C "$dir" ls-remote --symref github HEAD \
-      | awk '$1 == "ref:" { sub("^refs/heads/", "", $2); print $2; exit }') || head=''
-    if [[ -n $head ]]; then
-      set_default_branch "$enc" "$head" || return 1
+  if ((need_default)); then
+    if ((dry_run)); then
+      log "  dry run: would set default branch to $src_head"
+    else
+      # Push first, then align the default branch, then prune (if existing project):
+      # GitLab refuses to delete its default branch, so a renamed default must be
+      # switched before the old name can be removed.
+      "${push[@]}" gitlab "${plus}refs/heads/*:refs/heads/*" "${plus}refs/tags/*:refs/tags/*" \
+        || { log "  push to GitLab failed"; return 1; }
+      set_default_branch "$enc" "$src_head" || return 1
+      if ((!prune || PROJECT_CREATED)); then return 0; fi
     fi
-    if ((!prune)); then return 0; fi
   fi
 
   if ((prune)); then push+=(--prune); fi
@@ -308,6 +415,7 @@ name_re='[A-Za-z0-9_.-]+'
 declare -A target=() excluded=() seen=()
 sources=()
 ok=()
+up_to_date=()
 failed=()
 skipped=()
 
@@ -335,7 +443,9 @@ while IFS= read -r line; do
   dst=${dst%.git}
   dst=${dst#/}
 
-  [[ $src =~ ^$name_re/$name_re$ ]] || die "invalid source '$src' (expected owner/repo)"
+  if ! [[ $src =~ ^$name_re/$name_re$ ]] || has_dot_segment "$src"; then
+    die "invalid source '$src' (expected owner/repo)"
+  fi
   key=${src,,}
   [[ -z ${seen[$key]:-} ]] || die "'$src' is listed more than once"
   seen[$key]=1
@@ -345,8 +455,9 @@ while IFS= read -r line; do
     continue
   fi
   if [[ -n $dst ]]; then
-    [[ $dst =~ ^$name_re(/$name_re)+$ ]] \
-      || die "invalid GitLab target '$dst' (expected namespace/project)"
+    if ! [[ $dst =~ ^$name_re(/$name_re)+$ ]] || has_dot_segment "$dst"; then
+      die "invalid GitLab target '$dst' (expected namespace/project)"
+    fi
   fi
   target[$key]=$dst
   sources+=("$src")
@@ -381,8 +492,9 @@ for src in ${sources[@]+"${sources[@]}"}; do
     [[ -n $GITLAB_NAMESPACE ]] \
       || die "GITLAB_NAMESPACE is not set and '$src' has no explicit target"
     dst="$GITLAB_NAMESPACE/${src#*/}"
-    [[ $dst =~ ^$name_re(/$name_re)+$ ]] \
-      || die "invalid GitLab target '$dst' (expected namespace/project)"
+    if ! [[ $dst =~ ^$name_re(/$name_re)+$ ]] || has_dot_segment "$dst"; then
+      die "invalid GitLab target '$dst' (expected namespace/project)"
+    fi
   fi
 
   n=$((n + 1))
@@ -391,6 +503,7 @@ for src in ${sources[@]+"${sources[@]}"}; do
   mirror_one "$src" "$dst" "$WORK/repo-$n.git" || rc=$?
   case $rc in
     0) ok+=("$src -> $dst"); log "  ok" ;;
+    2) up_to_date+=("$src -> $dst"); log "  up to date" ;;
     3) skipped+=("$src (empty)") ;;
     *) failed+=("$src -> $dst"); log "  FAILED" ;;
   esac
@@ -400,7 +513,7 @@ done
 mode=''
 if ((dry_run)); then mode=' (dry run)'; fi
 log ""
-log "mirrored ${#ok[@]}, skipped ${#skipped[@]}, failed ${#failed[@]}$mode"
+log "mirrored ${#ok[@]}, up to date ${#up_to_date[@]}, skipped ${#skipped[@]}, failed ${#failed[@]}$mode"
 for r in ${skipped[@]+"${skipped[@]}"}; do log "skipped: $r"; done
 
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
@@ -408,6 +521,7 @@ if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     printf '### GitHub to GitLab mirror%s\n\n| Repository | Result |\n| --- | --- |\n' "$mode"
     for r in ${ok[@]+"${ok[@]}"}; do printf '| `%s` | ok |\n' "$r"; done
+    for r in ${up_to_date[@]+"${up_to_date[@]}"}; do printf '| `%s` | up to date |\n' "$r"; done
     for r in ${failed[@]+"${failed[@]}"}; do printf '| `%s` | **failed** |\n' "$r"; done
     for r in ${skipped[@]+"${skipped[@]}"}; do printf '| `%s` | skipped |\n' "$r"; done
   } >> "$GITHUB_STEP_SUMMARY"

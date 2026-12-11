@@ -62,6 +62,7 @@ run() {
 }
 run_fails() { ! run "$@"; }
 out_has() { grep -qF -- "$1" "$T/out"; }
+count_matches() { [[ $(grep -c -- "$1" "$2") -eq $3 ]]; }
 
 # ----------------------------------------------------------- stub curl ----
 mkdir -p "$T/bin"
@@ -83,7 +84,11 @@ case "$method $url" in
   "GET "*"/api/v4/projects/"*)
     path=${url#*/api/v4/projects/}
     path=${path//%2F//}
-    if [[ ! -d $GL_ROOT/$path.git ]]; then code=404; fi ;;
+    if [[ ! -d $GL_ROOT/$path.git ]]; then
+      code=404
+    elif [[ -n ${GL_DEFAULT_BRANCH:-} ]]; then
+      body="{\"default_branch\":\"$GL_DEFAULT_BRANCH\"}"
+    fi ;;
   "GET "*"/api/v4/namespaces/"*) body='{"id":42}' ;;
   "POST "*"/api/v4/projects")
     name=''
@@ -93,6 +98,14 @@ case "$method $url" in
     git init -q --bare -b main "$GL_ROOT/ns/$name.git"
     code=201 ;;
   "DELETE "*) code=204; body='' ;;
+  "PUT "*"/api/v4/projects/"*)
+    path=${url#*/api/v4/projects/}
+    path=${path//%2F//}
+    for a in "$@"; do
+      if [[ $a == default_branch=* ]]; then
+        git -C "$GL_ROOT/$path.git" symbolic-ref HEAD "refs/heads/${a#default_branch=}"
+      fi
+    done ;;
   "PUT "*) ;;
   *) code=500; body='unexpected request' ;;
 esac
@@ -128,9 +141,14 @@ check "FORCE=false rejects a rewritten branch" run_fails REPOS=o/one FORCE=false
 echo "# defaults and validation"
 check "GITHUB_REPOSITORY is the default" run GITHUB_REPOSITORY=o/one
 check "invalid source is rejected" run_fails REPOS='not a repo'
+check "dot-segment source is rejected" run_fails REPOS='../escape'
+check "dot-segment target is rejected" run_fails REPOS='o/one = grp/../escape'
+check "dot-segment namespace is rejected" run_fails REPOS=o/one GITLAB_NAMESPACE='grp/..'
 check "duplicate entry is rejected" run_fails REPOS=$'o/one\nO/One'
 check "missing namespace is rejected" run_fails REPOS=o/one GITLAB_NAMESPACE=
 check "bad boolean is rejected" run_fails REPOS=o/one PRUNE=maybe
+check "trailing newline in token is accepted" run REPOS=o/one GITLAB_TOKEN=$'gl-secret\r\n'
+check "embedded newline in token is rejected" run_fails REPOS=o/one GITLAB_TOKEN=$'line1\nline2'
 check "comma in a comment is not a separator" \
   run REPOS=$'# a note, with a comma\no/one # always sync, to ns/one'
 run REPOS_FILE="$ROOT/examples/repos.txt" || true # its repositories do not exist
@@ -225,6 +243,51 @@ rm -rf "$GL/ns/three.git"
 check "dry run does not create projects" run PATH="$STUB_PATH" \
   REPOS=o/three MANAGE_GITLAB=true DRY_RUN=true
 check "dry run left no project behind" test ! -e "$GL/ns/three.git"
+
+echo "# fast path and API efficiency"
+: > "$T/curl.log"
+check "up-to-date repo skips fetch and API calls" run PATH="$STUB_PATH" \
+  REPOS=o/one MANAGE_GITLAB=true
+check "up-to-date status is reported" out_has "up to date"
+check "up-to-date repo makes zero API calls" test ! -s "$T/curl.log"
+
+git -C "$w" branch extra
+git -C "$w" push -q origin extra
+run REPOS=o/one
+git -C "$w" push -q origin --delete extra
+run REPOS=o/one PRUNE=false
+: > "$T/curl.log"
+check "PRUNE=false skips fetch when all source refs already match" run PATH="$STUB_PATH" \
+  REPOS=o/one PRUNE=false MANAGE_GITLAB=true
+check "PRUNE=false up-to-date is reported" out_has "up to date"
+check "PRUNE=false up-to-date makes zero API calls" test ! -s "$T/curl.log"
+run REPOS=o/one
+
+git -C "$w" commit -q --allow-empty -m new-commit
+git -C "$w" push -q origin main
+: > "$T/curl.log"
+check "matching default branch skips PUT /projects" run PATH="$STUB_PATH" \
+  REPOS=o/one MANAGE_GITLAB=true GL_DEFAULT_BRANCH=main
+check "new commit mirrored" same_refs "$GH/o/one.git" "$GL/ns/one.git"
+check "no redundant default_branch PUT" bash -c "! grep -q '^PUT ' '$T/curl.log'"
+
+git -C "$w" checkout -q -b trunk
+git -C "$w" push -q origin trunk
+git -C "$GH/o/one.git" symbolic-ref HEAD refs/heads/trunk
+git -C "$w" push -q origin --delete main
+: > "$T/curl.log"
+check "renamed default branch mirrors and updates default" run PATH="$STUB_PATH" \
+  REPOS=o/one MANAGE_GITLAB=true GL_DEFAULT_BRANCH=main
+check "renamed default branch refs match" same_refs "$GH/o/one.git" "$GL/ns/one.git"
+check "renamed default branch calls PUT default_branch=trunk" grep -q 'PUT .*default_branch=trunk' "$T/curl.log"
+
+rm -rf "$GL/ns/three.git" "$GL/ns/old.git"
+: > "$T/curl.log"
+check "discovery stops on partial page and caches namespaces" run PATH="$STUB_PATH" \
+  DISCOVER_OWNER=o MANAGE_GITLAB=true REPOS='!o/four'
+check "no wasted page=2 discovery call" bash -c "! grep -q 'page=2' '$T/curl.log'"
+check "namespace lookup is cached across created projects" \
+  count_matches '/api/v4/namespaces/ns$' "$T/curl.log" 1
 
 echo
 echo "$pass passed, $fail failed"
