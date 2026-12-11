@@ -47,10 +47,13 @@ function safeGitlabUrl(raw) {
 function parseWorkflowMeta(yaml) {
   const ns = (yaml.match(/^\s*gitlab-namespace:\s*['"]?([^\s'"#]+)/m) || [])[1] || '';
   const url = (yaml.match(/^\s*gitlab-url:\s*['"]?([^\s'"#]+)/m) || [])[1] || '';
+  const cfg = (yaml.match(/^\s*config-file:\s*['"]?([^\s'"#]+)/m) || [])[1] || '';
   const cleanUrl = url.replace(/\/+$/, '');
+  const cleanCfg = cfg.replace(/^\/+/, '');
   return {
     namespace: isValidNamespace(ns) ? ns : '',
     gitlabUrl: URL_RE.test(cleanUrl) ? cleanUrl : '',
+    configPath: isValidPath(cleanCfg) ? cleanCfg : '',
   };
 }
 
@@ -390,10 +393,17 @@ async function start(auto) {
         }
       } else {
         const existingWorkflow = repo ? await gh(contentsPath(WORKFLOW_PATH), { allowMissing: true }) : null;
-        const meta = existingWorkflow ? parseWorkflowMeta(decodeBase64(existingWorkflow.content)) : { namespace: '', gitlabUrl: '' };
-        const explicitAdvanced = !!f.namespace.trim() || gitlabUrl !== DEFAULT_GITLAB;
-        const effectiveUrl = explicitAdvanced ? gitlabUrl : (meta.gitlabUrl || gitlabUrl);
-        const effectiveNs = f.namespace.trim() || (!explicitAdvanced ? meta.namespace : '');
+        const meta = existingWorkflow
+          ? parseWorkflowMeta(decodeBase64(existingWorkflow.content))
+          : { namespace: '', gitlabUrl: '', configPath: '' };
+        const explicitUrl = gitlabUrl !== DEFAULT_GITLAB;
+        const explicitNs = !!f.namespace.trim();
+        const explicitPath = configPath !== DEFAULT_CONFIG;
+        const effectiveUrl = explicitUrl ? gitlabUrl : (meta.gitlabUrl || gitlabUrl);
+        const effectiveNs = explicitNs ? f.namespace.trim() : (!explicitUrl ? meta.namespace : '');
+        const effectivePath = explicitPath ? configPath : (meta.configPath || configPath);
+        state.conn.path = effectivePath;
+        f.path = effectivePath;
 
         const namespace = await step('Check GitLab token', () => checkGitlab(glToken, effectiveUrl, effectiveNs));
         if (!isValidNamespace(namespace)) throw new UserError('Unexpected GitLab namespace "' + namespace + '".');
@@ -425,16 +435,17 @@ async function start(auto) {
           }
         }, 'Secrets: Read and write');
 
-        const writeWorkflow = !existingWorkflow || explicitAdvanced;
+        const writeWorkflow = !existingWorkflow || explicitUrl || explicitNs
+          || (explicitPath && effectivePath !== (meta.configPath || DEFAULT_CONFIG));
         if (writeWorkflow) {
           await step('Install the mirror workflow', () =>
-            putFile(WORKFLOW_PATH, workflowYaml(namespace, effectiveUrl, configPath), 'Set up GHtoGL mirror workflow'),
+            putFile(WORKFLOW_PATH, workflowYaml(namespace, effectiveUrl, effectivePath), 'Set up GHtoGL mirror workflow'),
           'Workflows: Read and write');
         }
 
         await step('Create the settings file', async () => {
-          if (!(await gh(contentsPath(configPath), { allowMissing: true }))) {
-            await putFile(configPath, serialize(normalize(freshConfig(user.login, state.conn.repo))), 'Create GHtoGL settings');
+          if (!(await gh(contentsPath(effectivePath), { allowMissing: true }))) {
+            await putFile(effectivePath, serialize(normalize(freshConfig(user.login, state.conn.repo))), 'Create GHtoGL settings');
           }
         }, 'Contents: Read and write');
 

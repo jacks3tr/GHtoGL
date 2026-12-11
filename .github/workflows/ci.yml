@@ -14,7 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Lint
-        run: shellcheck mirror.sh tests/run.sh
+        run: |
+          shellcheck mirror.sh tests/run.sh
+          node --check docs/app.js docs/seal.js
       - name: Test mirror.sh
         run: bash tests/run.sh
       - name: Test seal.js
