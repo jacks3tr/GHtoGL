@@ -325,7 +325,7 @@ refs_in_sync() {
   fi
   # When prune is off, GitLab may keep extra deleted branches/tags; we are in
   # sync as long as every source ref already exists identically on GitLab.
-  [[ -z $(comm -23 <(printf '%s' "$src_refs" | LC_ALL=C sort) <(printf '%s' "$dst_refs" | LC_ALL=C sort)) ]]
+  [[ -z $(LC_ALL=C comm -23 <(printf '%s' "$src_refs" | LC_ALL=C sort) <(printf '%s' "$dst_refs" | LC_ALL=C sort)) ]]
 }
 
 # Returns 0 if mirrored, 2 if already up to date, 3 if source is empty, 1 on error.
