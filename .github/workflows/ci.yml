@@ -10,9 +10,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Lint
         run: shellcheck mirror.sh tests/run.sh
-      - name: Test
+      - name: Test mirror.sh
         run: bash tests/run.sh
+      - name: Test seal.js
+        run: node tests/seal.test.js
