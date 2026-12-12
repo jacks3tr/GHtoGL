@@ -127,11 +127,13 @@ if [[ $GITHUB_URL == http://* ]]; then
   log "warning: GITHUB_URL uses plain HTTP; tokens will be sent unencrypted"
 fi
 command -v git >/dev/null || die "git is required"
-if ((manage)) || [[ -n $DISCOVER_OWNER ]]; then
+discover=0
+if ((default_sync)) && [[ -n $DISCOVER_OWNER ]]; then discover=1; fi
+if ((manage || discover)); then
   command -v curl >/dev/null || die "MANAGE_GITLAB and DISCOVER_OWNER need curl"
   command -v jq >/dev/null || die "MANAGE_GITLAB and DISCOVER_OWNER need jq"
 fi
-if [[ -n $DISCOVER_OWNER && -z $GITHUB_TOKEN ]]; then
+if ((discover)) && [[ -z $GITHUB_TOKEN ]]; then
   die "DISCOVER_OWNER needs GITHUB_TOKEN (a token that can list the owner's repositories)"
 fi
 if ((lfs)); then
@@ -272,7 +274,8 @@ unprotect_branches() {
   local enc=$1 names name
   api GET "/projects/$enc/protected_branches?per_page=100" || return 1
   if [[ $API_STATUS != 200 ]]; then api_error "protected branch listing"; return 1; fi
-  names=$(jq -r '.[].name | @uri' <<<"$API_BODY" | tr -d '\r')
+  # jq 1.6 leaves wildcard asterisks unescaped.
+  names=$(jq -r '.[].name | @uri | gsub("[*]"; "%2A")' <<<"$API_BODY" | tr -d '\r') || return 1
   while IFS= read -r name; do
     [[ -n $name ]] || continue
     if ((dry_run)); then
@@ -333,7 +336,8 @@ mirror_one() {
   local src=$1 dst=$2 dir=$3
   local src_url="$GITHUB_URL/$src.git" dst_url="$GITLAB_URL/$dst.git"
   local enc=${dst//\//%2F} plus='' rc need_default=0
-  local src_raw src_head src_refs dst_raw dst_head dst_refs dst_ok=1
+  local src_raw src_head src_refs dst_raw dst_head dst_refs='' in_sync=0
+  local -a fetch=(git -C "$dir" fetch -q --no-tags)
   local -a push=(git -C "$dir" push)
 
   if ((force)); then plus='+'; fi
@@ -351,13 +355,14 @@ mirror_one() {
     return 3
   fi
 
-  dst_raw=$(git ls-remote --symref "$dst_url" HEAD 'refs/heads/*' 'refs/tags/*' 2>/dev/null) || dst_ok=0
-  if ((dst_ok)); then
+  if dst_raw=$(git ls-remote --symref "$dst_url" HEAD 'refs/heads/*' 'refs/tags/*' 2>/dev/null); then
     parse_ls_remote "$dst_raw"
     dst_head=$LS_HEAD
     dst_refs=$LS_REFS
     if refs_in_sync "$src_refs" "$src_head" "$dst_refs" "$dst_head"; then
-      return 2
+      # Matching Git refs do not guarantee that LFS objects were copied.
+      if ((!lfs)); then return 2; fi
+      in_sync=1
     fi
   fi
 
@@ -365,14 +370,17 @@ mirror_one() {
   git -C "$dir" remote add github "$src_url" || return 1
   git -C "$dir" remote add gitlab "$dst_url" || return 1
 
-  git -C "$dir" fetch -q --no-tags github \
+  # For updates, let Git retrieve file contents on demand when packing the
+  # push. Initial mirrors need all blobs, and LFS scans the full history.
+  if [[ -n $dst_refs ]] && ((!lfs)); then fetch+=(--filter=blob:none); fi
+  "${fetch[@]}" github \
     '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' \
     || { log "  fetch from GitHub failed"; return 1; }
   if ((lfs)); then
     git -C "$dir" lfs fetch --all github || { log "  LFS fetch failed"; return 1; }
   fi
 
-  if ((manage)); then
+  if ((manage && !in_sync)); then
     rc=0
     ensure_project "$dst" "$enc" || rc=$?
     if ((rc == 2)); then return 0; fi
@@ -386,6 +394,7 @@ mirror_one() {
   if ((lfs && !dry_run)); then
     git -C "$dir" lfs push --all gitlab || { log "  LFS push failed"; return 1; }
   fi
+  if ((in_sync)); then return 0; fi
 
   if ((need_default)); then
     if ((dry_run)); then
@@ -412,7 +421,7 @@ mirror_one() {
 # DEFAULT_SYNC.
 
 name_re='[A-Za-z0-9_.-]+'
-declare -A target=() excluded=() seen=()
+declare -A target=() seen=() destination_owner=()
 sources=()
 ok=()
 up_to_date=()
@@ -451,7 +460,7 @@ while IFS= read -r line; do
   seen[$key]=1
   if ((exclude)); then
     [[ -z $dst ]] || die "'!$src' is excluded and cannot have a target"
-    excluded[$key]=1
+    skipped+=("$src (excluded)")
     continue
   fi
   if [[ -n $dst ]]; then
@@ -463,29 +472,23 @@ while IFS= read -r line; do
   sources+=("$src")
 done <<<"$entries"
 
-if [[ -n $DISCOVER_OWNER ]]; then
+if ((discover)); then
   discovered=$(discover_repos) || die "repository discovery failed"
   count=0
   while IFS= read -r src; do
     [[ -n $src ]] || continue
     count=$((count + 1))
     key=${src,,}
-    if [[ -n ${excluded[$key]:-} ]]; then
-      skipped+=("$src (excluded)")
-    elif [[ -n ${seen[$key]:-} ]]; then
-      :
-    elif ((default_sync)); then
-      seen[$key]=1
-      target[$key]=''
-      sources+=("$src")
-    else
-      skipped+=("$src (default is off)")
-    fi
+    [[ -z ${seen[$key]:-} ]] || continue
+    seen[$key]=1
+    target[$key]=''
+    sources+=("$src")
   done <<<"$discovered"
   log "discovered $count repositories owned by $DISCOVER_OWNER"
 fi
 
-n=0
+# Resolve every destination before the first push. Otherwise a later source
+# could force-push over an earlier mirror and prune its branches.
 for src in ${sources[@]+"${sources[@]}"}; do
   dst=${target[${src,,}]}
   if [[ -z $dst ]]; then
@@ -495,8 +498,17 @@ for src in ${sources[@]+"${sources[@]}"}; do
     if ! [[ $dst =~ ^$name_re(/$name_re)+$ ]] || has_dot_segment "$dst"; then
       die "invalid GitLab target '$dst' (expected namespace/project)"
     fi
+    target[${src,,}]=$dst
   fi
+  key=${dst,,}
+  [[ -z ${destination_owner[$key]:-} ]] \
+    || die "'${destination_owner[$key]}' and '$src' both mirror to '$dst'"
+  destination_owner[$key]=$src
+done
 
+n=0
+for src in ${sources[@]+"${sources[@]}"}; do
+  dst=${target[${src,,}]}
   n=$((n + 1))
   log "[$n] $src -> $dst"
   rc=0
