@@ -157,6 +157,12 @@ check "shipped example repos.txt parses" out_has "your-user/website -> your-grou
 echo "# several repositories"
 make_source o/two
 make_target grp/sub/renamed
+make_target ns/two
+check "implicit and explicit destinations cannot collide" run_fails REPOS='o/two,o/one=NS/Two.git'
+check "collision reports both sources" out_has "'o/two' and 'o/one' both mirror to 'NS/Two'"
+check "collision stops before the first push" no_ref "$GL/ns/two.git" refs/heads/main
+check "two implicit destinations cannot collide" run_fails REPOS='o/two,other/two'
+check "same repository name across owners is detected" out_has "both mirror to 'ns/two'"
 check "one failure fails the run" run_fails REPOS=$'o/missing\no/two = grp/sub/renamed, o/one # comment'
 check "explicit target is used" same_refs "$GH/o/two.git" "$GL/grp/sub/renamed.git"
 check "later repositories still mirror" same_refs "$GH/o/one.git" "$GL/ns/one.git"
@@ -165,7 +171,7 @@ check "failure is reported" out_has "failed: o/missing -> ns/missing"
 echo "# empty source"
 mkdir -p "$GH/o"
 git init -q --bare -b main "$GH/o/empty.git"
-cp -r "$GL/ns/one.git" "$GL/ns/empty.git"
+cp -R "$GL/ns/one.git" "$GL/ns/empty.git"
 check "empty source is skipped, not failed" run REPOS=o/empty
 check "empty source leaves GitLab untouched" has_ref "$GL/ns/empty.git" refs/heads/main
 check "skip is reported" out_has "skipped: o/empty (empty)"
@@ -186,6 +192,11 @@ cat > "$T/repos.json" <<'JSON'
 ]
 JSON
 : > "$T/curl.log"
+check "discovered destinations are checked before project creation" run_fails PATH="$STUB_PATH" \
+  DISCOVER_OWNER=o MANAGE_GITLAB=true REPOS='other/x=ns/three'
+check "discovery collision names both sources" out_has "'other/x' and 'o/three' both mirror to 'ns/three'"
+check "collision makes no GitLab requests" count_matches '/api/v4/' "$T/curl.log" 0
+: > "$T/curl.log"
 check "default on: discovery run succeeds" run PATH="$STUB_PATH" \
   DISCOVER_OWNER=o MANAGE_GITLAB=true REPOS='!o/four'
 check "unlisted repository follows the default" same_refs "$GH/o/three.git" "$GL/ns/three.git"
@@ -201,13 +212,18 @@ check "tokens never reach curl arguments" bash -c "! grep -q secret '$T/curl.log
 
 rm -rf "$GL/ns/three.git" "$GL/ns/old.git"
 printf '%s\n' '# always sync' 'o/four' > "$T/repos.txt"
-check "default off: discovery run succeeds" run PATH="$STUB_PATH" \
+: > "$T/curl.log"
+check "default off: explicit sync succeeds without a discovery token" run PATH="$STUB_PATH" GITHUB_TOKEN= \
   DISCOVER_OWNER=o MANAGE_GITLAB=true DEFAULT_SYNC=false REPOS_FILE="$T/repos.txt" \
   INCLUDE_FORKS=true INCLUDE_ARCHIVED=false
 check "listed repository syncs despite default off" same_refs "$GH/o/four.git" "$GL/ns/four.git"
 check "unlisted repository is skipped" test ! -e "$GL/ns/three.git"
 check "archived repository can be left out" bash -c "! grep -q o/old '$T/out'"
-check "default-off skip is reported" out_has "skipped: o/fork (default is off)"
+check "default off makes no discovery requests" count_matches '/user/repos' "$T/curl.log" 0
+check "default off with no selected repositories succeeds" run PATH="$STUB_PATH" \
+  DISCOVER_OWNER=o DEFAULT_SYNC=false
+check "no selected repositories means no sync" out_has "mirrored 0, up to date 0, skipped 0, failed 0"
+check "empty selection skips discovery" count_matches '/user/repos' "$T/curl.log" 0
 
 echo "# JSON config file"
 rm -rf "$GL/ns/three.git" "$GL/ns/four.git" "$GL/ns/old.git" "$GL/ns/fork.git"
@@ -230,11 +246,12 @@ check "config file run succeeds" run PATH="$STUB_PATH" \
 check "config: always-sync repository syncs" same_refs "$GH/o/three.git" "$GL/ns/three.git"
 check "config: target is used" same_refs "$GH/o/four.git" "$GL/grp/custom.git"
 check "config: never-sync repository is excluded" out_has "skipped: o/fork (excluded)"
-check "config: default_sync false beats the input" out_has "skipped: o/old (default is off)"
-check "config: owner enables discovery" out_has "discovered 4 repositories owned by o"
+check "config: default_sync false beats the input" test ! -e "$GL/ns/old.git"
+check "config: default off skips discovery" count_matches '/user/repos' "$T/curl.log" 0
 echo '{"owner": "o", "default_sync": true}' > "$T/ghtogl.json"
 check "config: default on syncs unlisted" run PATH="$STUB_PATH" \
   CONFIG_FILE="$T/ghtogl.json" MANAGE_GITLAB=true DEFAULT_SYNC=false
+check "config: owner enables discovery" out_has "discovered 3 repositories owned by o"
 check "config: unlisted repository synced" same_refs "$GH/o/old.git" "$GL/ns/old.git"
 echo '[1, 2' > "$T/bad.json"
 check "config: invalid JSON is rejected" run_fails CONFIG_FILE="$T/bad.json"
@@ -288,6 +305,49 @@ check "discovery stops on partial page and caches namespaces" run PATH="$STUB_PA
 check "no wasted page=2 discovery call" bash -c "! grep -q 'page=2' '$T/curl.log'"
 check "namespace lookup is cached across created projects" \
   count_matches '/api/v4/namespaces/ns$' "$T/curl.log" 1
+
+echo "# partial fetch"
+make_source o/partial
+make_target ns/partial
+git -C "$GH/o/partial.git" config uploadpack.allowFilter true
+git -C "$GH/o/partial.git" config uploadpack.allowAnySHA1InWant true
+w="$T/work/o/partial"
+head -c 262144 /dev/urandom > "$w/large"
+git -C "$w" add large
+git -C "$w" commit -qm initial
+git -C "$w" push -q origin main
+run REPOS=o/partial
+echo x > "$w/small"
+git -C "$w" add small
+git -C "$w" commit -qm update
+git -C "$w" push -q origin main
+check "small update succeeds" run REPOS=o/partial GIT_TRACE_PACKFILE="$T/update.pack"
+check "update transfers pack data" test -s "$T/update.pack"
+check "update avoids the unchanged 256 KiB blob" test "$(wc -c < "$T/update.pack")" -lt 65536
+check "partial fetch preserves all refs" same_refs "$GH/o/partial.git" "$GL/ns/partial.git"
+check "destination has complete objects" git -C "$GL/ns/partial.git" fsck --full
+
+echo "# LFS backfill"
+make_source o/lfs
+make_target ns/lfs
+w="$T/work/o/lfs"
+git -C "$w" lfs install --local
+git -C "$w" lfs track '*.bin'
+echo payload > "$w/object.bin"
+git -C "$w" add .gitattributes object.bin
+git -C "$w" commit -qm lfs
+git -C "$w" push -q origin main
+oid=$(git -C "$w" show HEAD:object.bin | sed -n 's/^oid sha256://p')
+object="lfs/objects/${oid:0:2}/${oid:2:2}/$oid"
+check "source stores the LFS object" test -f "$GH/o/lfs.git/$object"
+run REPOS=o/lfs
+check "Git refs already match" same_refs "$GH/o/lfs.git" "$GL/ns/lfs.git"
+check "LFS dry run succeeds" run REPOS=o/lfs LFS=true DRY_RUN=true
+check "dry run leaves LFS object absent" test ! -e "$GL/ns/lfs.git/$object"
+: > "$T/curl.log"
+check "enabling LFS backfills unchanged refs" run REPOS=o/lfs LFS=true MANAGE_GITLAB=true PATH="$STUB_PATH"
+check "destination stores correct LFS contents" cmp "$w/object.bin" "$GL/ns/lfs.git/$object"
+check "LFS-only sync skips GitLab project management" test ! -s "$T/curl.log"
 
 echo
 echo "$pass passed, $fail failed"

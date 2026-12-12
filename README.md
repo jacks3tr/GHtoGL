@@ -161,9 +161,18 @@ The same choices can be made with action inputs alone: `discover-owner`,
 `owner/repo = namespace/project` sets a target and `!owner/repo` means never
 sync.
 
-Empty and unchanged repositories are skipped. Each run ends with a summary table of what was
-mirrored, up to date, skipped and failed. Use the manual trigger with **dry-run** ticked to
-preview a settings change before it touches GitLab.
+With automatic sync off, the workflow only processes explicit choices. It
+skips repository discovery, so unlisted repositories stay out of the summary.
+Each source needs a unique GitLab destination. If two sources resolve to the
+same project, the run stops before writing to GitLab.
+
+Empty repositories and unchanged Git mirrors are skipped. For updates, Git
+fetches file contents on demand when the source supports partial fetches.
+With **lfs** enabled, each run scans the full history and copies missing LFS
+objects even when branches and tags already match.
+
+Each run ends with a summary of what was mirrored, up to date, skipped and
+failed. Use the manual trigger with **dry-run** ticked to preview changes.
 
 ## Inputs
 
@@ -214,8 +223,9 @@ The **Generate token** button offers two kinds:
   Actions tab.
 - **GitHub Actions minutes.** Private repositories draw from GitHub's monthly
   allowance (2,000 free minutes/month on GitHub Free), and every job is billed
-  in whole-minute increments. Unchanged repositories are skipped before fetching,
-  and the default 6-hour schedule uses ~122 minutes/month. Change the cron
+  in whole-minute increments. With LFS off, unchanged repositories are skipped
+  before fetching. At one minute per run, the default 6-hour schedule uses
+  ~122 minutes/month. Change the cron
   expression to daily (~30 minutes/month) if you want even lower usage, or use
   a public control repository (unlimited minutes) if you do not mind repository
   names in `ghtogl.json` being public.
@@ -248,8 +258,9 @@ It needs Bash 4+, Git 2.31+ and `base64`, plus `curl` and `jq` for discovery,
 bash tests/run.sh
 ```
 
-The tests use local bare repositories in place of GitHub and GitLab and a stub
-`curl` in place of their APIs, so they need no network or accounts.
+The tests require Git LFS. They use local bare repositories in place of GitHub
+and GitLab and a stub `curl` in place of their APIs, so they need no network
+or accounts.
 
 ## License
 
