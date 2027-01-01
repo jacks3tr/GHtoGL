@@ -62,6 +62,7 @@ run() {
 }
 run_fails() { ! run "$@"; }
 out_has() { grep -qF -- "$1" "$T/out"; }
+no_match() { ! grep "$@"; }
 count_matches() { [[ $(grep -c -- "$1" "$2") -eq $3 ]]; }
 
 # ----------------------------------------------------------- stub curl ----
@@ -348,6 +349,34 @@ check "dry run leaves LFS object absent" test ! -e "$GL/ns/lfs.git/$object"
 check "enabling LFS backfills unchanged refs" run REPOS=o/lfs LFS=true MANAGE_GITLAB=true PATH="$STUB_PATH"
 check "destination stores correct LFS contents" cmp "$w/object.bin" "$GL/ns/lfs.git/$object"
 check "LFS-only sync skips GitLab project management" test ! -s "$T/curl.log"
+
+echo "# credentials left behind by actions/checkout"
+# A server that logs how many Authorization headers each request carries.
+cat > "$T/server.js" <<'JS'
+const fs = require('fs');
+const [portFile, log] = process.argv.slice(2);
+const server = require('http').createServer((req, res) => {
+  const auth = req.rawHeaders.filter((h, i) => i % 2 === 0 && h.toLowerCase() === 'authorization');
+  fs.appendFileSync(log, auth.length + '\n');
+  res.writeHead(404).end();
+});
+server.listen(0, '127.0.0.1', () => fs.writeFileSync(portFile, String(server.address().port)));
+JS
+node "$T/server.js" "$T/port" "$T/auth.log" &
+server_pid=$!
+trap 'kill "$server_pid" 2>/dev/null || true; rm -rf "$T"' EXIT
+for _ in {1..50}; do
+  if [[ -s $T/port ]]; then break; fi
+  sleep 0.1
+done
+url="http://127.0.0.1:$(<"$T/port")"
+git init -q "$T/checkout"
+git -C "$T/checkout" config "http.$url/.extraheader" "AUTHORIZATION: basic stale"
+cd "$T/checkout"
+check "missing HTTP source fails" run_fails REPOS=o/one GITHUB_SERVER_URL="$url"
+cd "$ROOT"
+check "HTTP source was requested" test -s "$T/auth.log"
+check "each request carries one Authorization header" no_match -vx 1 "$T/auth.log"
 
 echo
 echo "$pass passed, $fail failed"

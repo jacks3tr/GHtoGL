@@ -158,15 +158,23 @@ add_git_config() {
   export GIT_CONFIG_COUNT=$git_config_n
 }
 
+# add_auth URL USER TOKEN. The empty value first discards any header already
+# configured, such as the one actions/checkout leaves in the workspace. GitHub
+# answers 400 to a request with two Authorization headers.
+add_auth() {
+  add_git_config "http.$1/.extraheader" ''
+  add_git_config "http.$1/.extraheader" "$(basic_auth "$2" "$3")"
+}
+
 basic_auth() {
   printf 'Authorization: Basic %s' "$(printf '%s:%s' "$1" "$2" | base64 | tr -d '\r\n')"
 }
 
 if is_http "$GITHUB_URL" && [[ -n $GITHUB_TOKEN ]]; then
-  add_git_config "http.$GITHUB_URL/.extraheader" "$(basic_auth x-access-token "$GITHUB_TOKEN")"
+  add_auth "$GITHUB_URL" x-access-token "$GITHUB_TOKEN"
 fi
 if is_http "$GITLAB_URL"; then
-  add_git_config "http.$GITLAB_URL/.extraheader" "$(basic_auth oauth2 "$GITLAB_TOKEN")"
+  add_auth "$GITLAB_URL" oauth2 "$GITLAB_TOKEN"
 fi
 
 # --------------------------------------------------------------------- API --
