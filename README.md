@@ -32,7 +32,7 @@ Everything is done from one page, with no files to edit and no terminal.
 
 Set up creates a private `mirror-control` repository on your GitHub account,
 stores both tokens in it as encrypted secrets, and adds a workflow that
-mirrors your chosen repositories to GitLab every 6 hours. Nothing syncs until you
+mirrors your chosen repositories to GitLab once a day. Nothing syncs until you
 choose it. Come back to the page any time to change what syncs, run a sync, or
 see whether the last one worked.
 
@@ -224,11 +224,10 @@ The **Generate token** button offers two kinds:
 - **GitHub Actions minutes.** Private repositories draw from GitHub's monthly
   allowance (2,000 free minutes/month on GitHub Free), and every job is billed
   in whole-minute increments. With LFS off, unchanged repositories are skipped
-  before fetching. At one minute per run, the default 6-hour schedule uses
-  ~122 minutes/month. Change the cron
-  expression to daily (~30 minutes/month) if you want even lower usage, or use
-  a public control repository (unlimited minutes) if you do not mind repository
-  names in `ghtogl.json` being public.
+  before fetching. At one minute per run, the default daily schedule uses
+  ~30 minutes/month. Change the cron expression to sync more often (every 6
+  hours uses ~122 minutes/month), or use a public control repository
+  (unlimited minutes) if you do not mind repository names in `ghtogl.json` being public.
 - **Token expiration.** GitHub fine-grained tokens default to 30 days and GitLab
   caps personal access tokens at 1 year. Refresh them with **Update tokens** on
   the settings page (or in repository secrets) before they expire.
