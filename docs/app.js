@@ -250,7 +250,7 @@ function workflowYaml(namespace, gitlabUrl, configPath) {
     '',
     'on:',
     '  schedule:',
-    "    - cron: '17 */6 * * *' # every 6 hours",
+    "    - cron: '17 6 * * *' # once a day, 06:17 UTC",
     '  workflow_dispatch:',
     '    inputs:',
     '      dry-run:',
@@ -548,7 +548,7 @@ async function save() {
       state.sha = res.content.sha;
     }
     state.saved = text;
-    state.notice = 'Saved. Your choices apply from the next sync, which runs every 6 hours. Press Sync now to run one immediately.';
+    state.notice = 'Saved. Your choices apply from the next scheduled sync. Press Sync now to run one immediately.';
   } catch (err) {
     state.error = err.status === 409 || err.status === 422
       ? 'The settings changed on GitHub since this page loaded. Reload the page, then try again.'
@@ -710,7 +710,7 @@ function setupView() {
 
     h('p', { class: 'muted small', style: 'margin-top:24px' },
       'What Set up does: creates a private repository named ', h('code', {}, DEFAULT_REPO),
-      ' on your GitHub account, stores both tokens in it as encrypted secrets, and adds a workflow that copies your chosen repositories to GitLab every 6 hours. ',
+      ' on your GitHub account, stores both tokens in it as encrypted secrets, and adds a workflow that copies your chosen repositories to GitLab once a day. ',
       'This page has no server: your tokens go only to GitHub and GitLab.'),
 
     h('details', {},
